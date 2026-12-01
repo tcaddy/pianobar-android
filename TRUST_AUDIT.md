@@ -163,20 +163,23 @@ scripts/exodus-audit.sh app/build/outputs/apk/release/app-release.apk exodus-rep
 
 ## Remaining lint / audit TODOs
 
-From `lint-results-release` (0 errors, 57 warnings), remaining items not cleaned up in the easy pass:
+From `lint-results-release` (0 errors, 9 warnings). The KTX conversions, the
+`robolectricSdks` version-catalog move, and the widget spacer cleanup are done;
+the remaining lint output is advisory version checks only.
 
-### Safe-ish follow-ups
-- **`UseKtx`**: Replace eligible platform calls with Android KTX equivalents (`SharedPreferences.edit`, `String.toUri`, bitmap/canvas helpers, `ColorDrawable` setup) where dependencies already support them.
-- **`NestedWeights` (widget_pianobar_compact.xml)**: Restructure compact widget layout to avoid nested weights; verify RemoteViews/widget rendering on small widget sizes.
-- **`IconLauncherShape`**: If desired, provide a dedicated round launcher asset with a truly circular silhouette. Current adaptive round icon XML is kept; old duplicate round PNGs were removed.
-- **Dependency/version warnings**: Evaluate Gradle/AGP/library updates deliberately. Treat **OkHttp 4.12.1 → 5.x** as a major migration (API/behavior changes), not a routine bump.
-- **`UseTomlInstead`**: Move `robolectricSdks` dependency coordinate into `gradle/libs.versions.toml` for consistency.
+### Dependency/version advisories
+- **Gradle / AGP**: newer Gradle (9.9.3) and Android Gradle Plugin (9.5.3) are available; evaluate deliberately as a toolchain upgrade.
+- **AndroidX**: Compose BOM, `core-ktx`, and `lifecycle` updates are available; take them as a reviewed batch, not automatically.
+- **OkHttp 4.12.1 → 5.x**: major migration with API/behavior changes, not a routine bump.
+- **Robolectric 4.18.1**: tracked separately by Renovate; verify Robolectric widget tests after any bump.
 
 ### Intentional / review-required
-- **`OldTargetApi` (`targetSdk = 36`)**: Confirm against current Play/Android requirements before bumping; update only after compatibility testing.
-- **`usesCleartextTraffic="true"`**: Audit whether all Pandora endpoints used by the app require/benefit from cleartext; if not required, disable and tighten the trust audit.
-- **MobSF**: Add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.
+- **Widget layout warnings**: `NestedWeights` and `UseCompoundDrawables` in both widget layouts are intentionally accepted. RemoteViews supports only a restricted view whitelist (no `Space` or flexbox), and the per-theme music-icon tint needs a separate `ImageView`. They carry narrow `tools:ignore` annotations with justification; do not refactor without verifying widget rendering on small sizes.
+- **`OldTargetApi` (`targetSdk = 36`)**: confirm against current Play/Android requirements before bumping; update only after compatibility testing.
+- **`usesCleartextTraffic="true"`**: audit whether all Pandora endpoints used by the app require/benefit from cleartext; if not required, disable and tighten the trust audit.
+- **`IconLauncherShape`**: if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
+- **MobSF**: add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.
 
 ### Process
 - When lint warnings are intentionally accepted, prefer narrow suppressions with justification (`@SuppressLint`, `tools:ignore`, or lint config) over broad baseline suppression.
-- Re-run `./gradlew :app:lintRelease` and the trust audit scripts after cleanup to confirm warning count decreases without behavior regressions.
+- Re-run `./gradlew :app:testDebugUnitTest :app:lintRelease` after cleanup. Robolectric must be run alongside layout edits: RemoteViews rejects views outside its whitelist, so a lint-driven `Space` replacement can reintroduce the `InflateException` seen in CI.

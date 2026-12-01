@@ -13,6 +13,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.graphics.withClip
 import com.aistudio.pianobar.kxuvzq.R
 
 /**
@@ -53,10 +56,10 @@ object PianobarArtworkRenderer {
         val scaled = if (square.width == safeSize && square.height == safeSize) {
             square
         } else {
-            Bitmap.createScaledBitmap(square, safeSize, safeSize, true)
+            square.scale(safeSize, safeSize)
         }
 
-        val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val bounds = RectF(0f, 0f, safeSize.toFloat(), safeSize.toFloat())
         val radius = safeSize * cornerRadiusRatio
@@ -100,99 +103,96 @@ object PianobarArtworkRenderer {
         val safeSize = targetPx.coerceAtLeast(32)
         val s = safeSize.toFloat()
         val radius = s * cornerRadiusRatio
-        val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
         val clipPath = Path().apply {
             addRoundRect(RectF(0f, 0f, s, s), radius, radius, Path.Direction.CW)
         }
-        canvas.save()
-        canvas.clipPath(clipPath)
+        canvas.withClip(clipPath) {
+            // Base surface fill
+            canvas.drawColor(palette.surface.toArgb())
 
-        // Base surface fill
-        canvas.drawColor(palette.surface.toArgb())
+            when (palette.id) {
+                AiSlopPalette.id -> {
+                    // Subtle cyan grid + glowing purple & cyan orbs
+                    val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0x1A22D3EE
+                        strokeWidth = (s * 0.008f).coerceAtLeast(1f)
+                    }
+                    val step = s / 6f
+                    var pos = step
+                    while (pos < s) {
+                        canvas.drawLine(pos, 0f, pos, s, gridPaint)
+                        canvas.drawLine(0f, pos, s, pos, gridPaint)
+                        pos += step
+                    }
+                    val purpleOrb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            s * 0.2f, s * 0.2f, s * 0.7f,
+                            intArrayOf(0x66C084FC, 0x00C084FC),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, s, s, purpleOrb)
+                    val cyanOrb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            s * 0.85f, s * 0.85f, s * 0.7f,
+                            intArrayOf(0x5522D3EE, 0x0022D3EE),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, s, s, cyanOrb)
+                }
+                AmberCrtPalette.id -> {
+                    // Faint horizontal phosphor CRT scanlines
+                    val scanPaint = Paint().apply {
+                        color = 0x18FFB000
+                        strokeWidth = (s * 0.008f).coerceAtLeast(1f)
+                    }
+                    val step = (s / 16f).coerceAtLeast(4f)
+                    var y = step
+                    while (y < s) {
+                        canvas.drawLine(0f, y, s, y, scanPaint)
+                        y += step
+                    }
+                }
+                else -> {
+                    // Soft tonal badge vignette
+                    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            s * 0.5f, s * 0.5f, s * 0.65f,
+                            intArrayOf(
+                                palette.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f).toArgb(),
+                                palette.background.copy(alpha = 0.0f).toArgb()
+                            ),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, s, s, glow)
+                }
+            }
 
-        when (palette.id) {
-            AiSlopPalette.id -> {
-                // Subtle cyan grid + glowing purple & cyan orbs
-                val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x1A22D3EE
-                    strokeWidth = (s * 0.008f).coerceAtLeast(1f)
-                }
-                val step = s / 6f
-                var pos = step
-                while (pos < s) {
-                    canvas.drawLine(pos, 0f, pos, s, gridPaint)
-                    canvas.drawLine(0f, pos, s, pos, gridPaint)
-                    pos += step
-                }
-                val purpleOrb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        s * 0.2f, s * 0.2f, s * 0.7f,
-                        intArrayOf(0x66C084FC, 0x00C084FC),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(0f, 0f, s, s, purpleOrb)
-                val cyanOrb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        s * 0.85f, s * 0.85f, s * 0.7f,
-                        intArrayOf(0x5522D3EE, 0x0022D3EE),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(0f, 0f, s, s, cyanOrb)
+            // Inner medallion backing
+            val medalRadius = s * 0.28f
+            val medalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.surfaceElevated.toArgb()
             }
-            AmberCrtPalette.id -> {
-                // Faint horizontal phosphor CRT scanlines
-                val scanPaint = Paint().apply {
-                    color = 0x18FFB000
-                    strokeWidth = (s * 0.008f).coerceAtLeast(1f)
-                }
-                val step = (s / 16f).coerceAtLeast(4f)
-                var y = step
-                while (y < s) {
-                    canvas.drawLine(0f, y, s, y, scanPaint)
-                    y += step
-                }
-            }
-            else -> {
-                // Soft tonal badge vignette
-                val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        s * 0.5f, s * 0.5f, s * 0.65f,
-                        intArrayOf(
-                            palette.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f).toArgb(),
-                            palette.background.copy(alpha = 0.0f).toArgb()
-                        ),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(0f, 0f, s, s, glow)
+            canvas.drawCircle(s * 0.5f, s * 0.5f, medalRadius, medalPaint)
+
+            // Centered tinted music note glyph
+            ContextCompat.getDrawable(context, R.drawable.ic_notif_music)?.mutate()?.let { drawable ->
+                val iconHalf = (s * 0.19f).toInt()
+                val cx = safeSize / 2
+                val cy = safeSize / 2
+                drawable.setBounds(cx - iconHalf, cy - iconHalf, cx + iconHalf, cy + iconHalf)
+                drawable.setColorFilter(palette.accent.toArgb(), PorterDuff.Mode.SRC_IN)
+                drawable.draw(canvas)
             }
         }
-
-        // Inner medallion backing
-        val medalRadius = s * 0.28f
-        val medalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.surfaceElevated.toArgb()
-        }
-        canvas.drawCircle(s * 0.5f, s * 0.5f, medalRadius, medalPaint)
-
-        // Centered tinted music note glyph
-        ContextCompat.getDrawable(context, R.drawable.ic_notif_music)?.mutate()?.let { drawable ->
-            val iconHalf = (s * 0.19f).toInt()
-            val cx = safeSize / 2
-            val cy = safeSize / 2
-            drawable.setBounds(cx - iconHalf, cy - iconHalf, cx + iconHalf, cy + iconHalf)
-            drawable.setColorFilter(palette.accent.toArgb(), PorterDuff.Mode.SRC_IN)
-            drawable.draw(canvas)
-        }
-
-        canvas.restore()
 
         // Crisp theme border stroke
         val strokeWidth = (s * 0.025f).coerceAtLeast(2.5f)

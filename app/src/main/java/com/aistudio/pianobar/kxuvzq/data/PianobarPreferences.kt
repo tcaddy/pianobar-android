@@ -2,6 +2,7 @@ package com.aistudio.pianobar.kxuvzq.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.aistudio.pianobar.kxuvzq.security.SecureEnclaveKeyStore
 
 class PianobarPreferences(context: Context) {
@@ -21,11 +22,11 @@ class PianobarPreferences(context: Context) {
 
     var lastStationId: String
         get() = prefs.getString(KEY_LAST_STATION_ID, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_LAST_STATION_ID, value).apply()
+        set(value) = prefs.edit { putString(KEY_LAST_STATION_ID, value) }
 
     var username: String
         get() = prefs.getString(KEY_USERNAME, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_USERNAME, value).apply()
+        set(value) = prefs.edit { putString(KEY_USERNAME, value) }
 
     /**
      * Retrieves the decrypted secret using hardware-isolated keys in AndroidKeyStore.
@@ -41,45 +42,45 @@ class PianobarPreferences(context: Context) {
         }
         set(value) {
             val encrypted = if (value.isNotEmpty()) SecureEnclaveKeyStore.encrypt(value) else ""
-            prefs.edit().putString(KEY_ENCRYPTED_SECRET, encrypted).apply()
+            prefs.edit { putString(KEY_ENCRYPTED_SECRET, encrypted) }
         }
 
     var isLoggedIn: Boolean
         get() = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
-        set(value) = prefs.edit().putBoolean(KEY_IS_LOGGED_IN, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_IS_LOGGED_IN, value) }
 
     var isHighQualityAudio: Boolean
         get() = prefs.getBoolean(KEY_HIGH_QUALITY, true)
-        set(value) = prefs.edit().putBoolean(KEY_HIGH_QUALITY, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_HIGH_QUALITY, value) }
 
     var isBackgroundStreaming: Boolean
         get() = prefs.getBoolean(KEY_BACKGROUND_STREAMING, true)
-        set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_STREAMING, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_BACKGROUND_STREAMING, value) }
 
     /** Stable id from PianobarThemes; survives sign-out and app restarts. */
     var themeId: String
         get() = prefs.getString(KEY_THEME_ID, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID
-        set(value) = prefs.edit().putString(KEY_THEME_ID, value).apply()
+        set(value) = prefs.edit { putString(KEY_THEME_ID, value) }
 
     /**
      * Stores credentials with the secret password/token encrypted via hardware StrongBox/TEE.
      */
     fun saveAccount(user: String, pass: String, highQuality: Boolean, backgroundStreaming: Boolean) {
         val encryptedSecret = if (pass.isNotEmpty()) SecureEnclaveKeyStore.encrypt(pass) else ""
-        prefs.edit()
-            .putString(KEY_USERNAME, user)
-            .putString(KEY_ENCRYPTED_SECRET, encryptedSecret)
-            .putBoolean(KEY_IS_LOGGED_IN, user.isNotBlank())
-            .putBoolean(KEY_HIGH_QUALITY, highQuality)
-            .putBoolean(KEY_BACKGROUND_STREAMING, backgroundStreaming)
-            .apply()
+        prefs.edit {
+            putString(KEY_USERNAME, user)
+            putString(KEY_ENCRYPTED_SECRET, encryptedSecret)
+            putBoolean(KEY_IS_LOGGED_IN, user.isNotBlank())
+            putBoolean(KEY_HIGH_QUALITY, highQuality)
+            putBoolean(KEY_BACKGROUND_STREAMING, backgroundStreaming)
+        }
     }
 
     fun clearAccount() {
-        prefs.edit()
-            .remove(KEY_USERNAME)
-            .remove(KEY_ENCRYPTED_SECRET)
-            .putBoolean(KEY_IS_LOGGED_IN, false)
-            .apply()
+        prefs.edit {
+            remove(KEY_USERNAME)
+            remove(KEY_ENCRYPTED_SECRET)
+            putBoolean(KEY_IS_LOGGED_IN, false)
+        }
     }
 }

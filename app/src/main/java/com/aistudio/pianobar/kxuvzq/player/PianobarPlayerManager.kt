@@ -26,6 +26,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import androidx.core.net.toUri
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -363,7 +364,7 @@ class PianobarPlayerManager internal constructor(
                 )
                 val rawUrl = track.streamUrl
                 // Pandora media servers support HTTPS; HTTPS also ensures Android network security policy compliance
-                val streamUri = android.net.Uri.parse(if (rawUrl.startsWith("http://")) rawUrl.replaceFirst("http://", "https://") else rawUrl)
+                val streamUri = (if (rawUrl.startsWith("http://")) rawUrl.replaceFirst("http://", "https://") else rawUrl).toUri()
                 val context = appContext
                 if (context != null) {
                     setDataSource(context, streamUri)
