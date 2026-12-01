@@ -161,6 +161,33 @@ scripts/exodus-audit.sh app/build/outputs/apk/release/app-release.apk exodus-rep
 - **PASS does not mean perfect security.** It means the app passed the specific automated guardrails.
 - Any allowlist change should be intentional, documented in this file, and explained in the PR/commit message.
 
+## Toolchain pins (AI Studio publish container)
+
+The publish container, not the newest available release, decides what this
+project may build with. It runs a pre-installed Gradle 9.3.1 and ignores
+`gradle-wrapper.properties`, and it only has the `android-36` and `android-36.1`
+platform packages installed. A dependency whose AAR metadata requires
+`compileSdk 37` therefore cannot be published, however green the build looks
+locally or in CI.
+
+| Pinned | Value | Why |
+|---|---|---|
+| Gradle | 9.3.1 | Container's pre-installed Gradle; AGP 9.2+ needs 9.4+ |
+| `compileSdk` | 36.1 | Highest platform package in the container |
+| `targetSdk` | 36 | Must not exceed the platform the container compiles against |
+| AGP | 9.1.x | Newer AGP requires a newer Gradle than the container runs |
+
+`scripts/verify-ai-studio-pins.sh` asserts the first three, and the `pin-guard`
+CI job runs it on every pull request. CI honors the wrapper and installs
+whatever SDK packages the workflow lists, so without that job a passing run
+proves nothing about Publish.
+
+**Upgrading is a coordinated change, never a version bump.** Move `EXPECTED_*`
+in the script, the pin rules in `renovate.json`, and the SDK packages in
+`.github/workflows/android-ci.yml` together, and only once the container itself
+has moved; then confirm with a real Publish. CI green is not evidence that
+Publish works.
+
 ## Remaining lint / audit TODOs
 
 From `lint-results-release` (0 errors, 9 warnings). The KTX conversions, the
@@ -168,14 +195,20 @@ From `lint-results-release` (0 errors, 9 warnings). The KTX conversions, the
 the remaining lint output is advisory version checks only.
 
 ### Dependency/version advisories
-- **Gradle / AGP**: newer Gradle (9.9.3) and Android Gradle Plugin (9.5.3) are available; evaluate deliberately as a toolchain upgrade.
-- **AndroidX**: Compose BOM, `core-ktx`, and `lifecycle` updates are available; take them as a reviewed batch, not automatically.
-- **OkHttp 4.12.1 → 5.x**: major migration with API/behavior changes, not a routine bump.
-- **Robolectric 4.18.1**: tracked separately by Renovate; verify Robolectric widget tests after any bump.
+
+Everything below is available but **deliberately withheld** — see
+[Toolchain pins](#toolchain-pins-ai-studio-publish-container) for the authority
+and the upgrade procedure. Each is pinned in `renovate.json` with the observed
+failure recorded. Do not bump any of them individually to quiet lint.
+
+- **Gradle / AGP**: Gradle 9.9.3 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves.
+- **AndroidX**: Compose BOM (max 2026.07.x), `activity-compose` (max 1.13.x), `core-ktx` (max 1.18.x), and `lifecycle` (max 2.10.x) are each capped below the release that requires `compileSdk 37`.
+- **OkHttp 4.12.1 → 5.x**: a major migration in its own right, and OkHttp 5.5.0+ (okhttp-android) requires `compileSdk 37`; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x.
+- **Robolectric 4.18.1**: held at 4.17, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
 
 ### Intentional / review-required
 - **Widget layout warnings**: `NestedWeights` and `UseCompoundDrawables` in both widget layouts are intentionally accepted. RemoteViews supports only a restricted view whitelist (no `Space` or flexbox), and the per-theme music-icon tint needs a separate `ImageView`. They carry narrow `tools:ignore` annotations with justification; do not refactor without verifying widget rendering on small sizes.
-- **`OldTargetApi` (`targetSdk = 36`)**: confirm against current Play/Android requirements before bumping; update only after compatibility testing.
+- **`OldTargetApi` (`targetSdk = 36`)**: expected, not a backlog item. 37 requires `compileSdk 37`, which the publish container does not ship. Do not bump it to silence the warning; `scripts/verify-ai-studio-pins.sh` fails if it drifts.
 - **`usesCleartextTraffic="true"`**: audit whether all Pandora endpoints used by the app require/benefit from cleartext; if not required, disable and tighten the trust audit.
 - **`IconLauncherShape`**: if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
 - **MobSF**: add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.

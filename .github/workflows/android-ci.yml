@@ -19,6 +19,22 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # Toolchain pin guard. Cheap shell check, so it runs first and fails fast.
+  # CI honors the wrapper and installs whatever SDK packages are listed here,
+  # so without this it cannot notice the builds drifting off the versions the
+  # AI Studio publish container actually provides.
+  # ---------------------------------------------------------------------------
+  pin-guard:
+    name: AI Studio pin guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Verify toolchain pins
+        run: bash scripts/verify-ai-studio-pins.sh
+
+  # ---------------------------------------------------------------------------
   # Unit tests (JVM + Robolectric). No emulator required.
   # ---------------------------------------------------------------------------
   test:
