@@ -44,7 +44,7 @@ CI inspects the merged manifest and fails on unexpected exported components. For
 | Flag | Current | Notes |
 |---|---|---|
 | `android:debuggable` (release APK) | Should be `false` | CI checks release APK is not debuggable. |
-| `android:usesCleartextTraffic` | `true` | Currently enabled in manifest. Review whether required for stream endpoints; if removed, tighten the audit. CI currently reports this as a warning. |
+| `android:usesCleartextTraffic` | Not set (cleartext denied) | `targetSdk 36` denies cleartext by default and the manifest does not opt in. Every endpoint is https: the API base is `https://tuner.pandora.com/services/json/`, and `PandoraApiClient` upgrades Pandora's `http://` stream and artwork URLs to https at the parse boundary. CI fails if the flag is re-enabled. |
 | `android:allowBackup` | `true` | Review backup rules to ensure no sensitive data is exposed unexpectedly. |
 
 ## CI audit checks (easy to hard)
@@ -83,7 +83,7 @@ scripts/audit-apk.sh app/build/outputs/apk/release/app-release.apk
 - Exact permission allowlist matches the expected app permissions, including the app-scoped `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` injected by modern Android/AGP.
 - Release APK is not debuggable.
 - Exported components are checked against an allowlist; expected app components are `MainActivity` and `PianobarWidgetProvider`. Reviewed dependency-merged components (currently `androidx.profileinstaller.ProfileInstallReceiver`) are allowed only when explicitly documented.
-- Reports `usesCleartextTraffic` and backup flags for review.
+- Fails if `usesCleartextTraffic` is enabled (the app only talks https); reports backup flags for review.
 
 **Limitations:** This is a policy/allowlist gate, not behavioral analysis. It catches manifest drift but cannot prove runtime behavior.
 
@@ -209,7 +209,6 @@ failure recorded. Do not bump any of them individually to quiet lint.
 ### Intentional / review-required
 - **Widget layout warnings**: `NestedWeights` and `UseCompoundDrawables` in both widget layouts are intentionally accepted. RemoteViews supports only a restricted view whitelist (no `Space` or flexbox), and the per-theme music-icon tint needs a separate `ImageView`. They carry narrow `tools:ignore` annotations with justification; do not refactor without verifying widget rendering on small sizes.
 - **`OldTargetApi` (`targetSdk = 36`)**: expected, not a backlog item. 37 requires `compileSdk 37`, which the publish container does not ship. Do not bump it to silence the warning; `scripts/verify-ai-studio-pins.sh` fails if it drifts.
-- **`usesCleartextTraffic="true"`**: audit whether all Pandora endpoints used by the app require/benefit from cleartext; if not required, disable and tighten the trust audit.
 - **`IconLauncherShape`**: if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
 - **MobSF**: add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.
 

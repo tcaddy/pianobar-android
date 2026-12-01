@@ -44,6 +44,15 @@ class PandoraApiClient(
 
     private val textPlainMedia = "text/plain; charset=utf-8".toMediaType()
 
+    /**
+     * Pandora's JSON still hands back `http://` media and artwork URLs. The app denies
+     * cleartext (targetSdk 36 default, no manifest opt-in), so upgrade the scheme here —
+     * at the parse boundary — instead of letting Coil or MediaPlayer fail silently.
+     * Pandora's media/CDN hosts serve the same objects over TLS.
+     */
+    private fun httpsUrl(raw: String): String =
+        if (raw.startsWith("http://")) raw.replaceFirst("http://", "https://") else raw
+
     private var partnerId: String? = null
     private var partnerAuthToken: String? = null
     private var userAuthToken: String? = null
@@ -397,14 +406,14 @@ class PandoraApiClient(
                 }
                 if (qualityKey != null) {
                     val qObj = urlMap.getJSONObject(qualityKey)
-                    streamUrl = qObj.optString("audioUrl", "")
+                    streamUrl = httpsUrl(qObj.optString("audioUrl", ""))
                     val encoding = qObj.optString("encoding", "aacplus")
                     val bitrate = qObj.optString("bitrate", if (qualityKey == "highQuality") "128" else "64")
                     audioBitrate = "$encoding $bitrate kbps"
                 }
             }
             if (streamUrl.isBlank()) {
-                streamUrl = item.optString("audioUrl", "")
+                streamUrl = httpsUrl(item.optString("audioUrl", ""))
             }
 
             if (streamUrl.isNotBlank()) {
@@ -414,7 +423,7 @@ class PandoraApiClient(
                         title = songTitle,
                         artist = artistName,
                         album = albumName,
-                        artworkUrl = artUrl.ifBlank { "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80" },
+                        artworkUrl = httpsUrl(artUrl).ifBlank { "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80" },
                         durationMs = songDuration,
                         streamUrl = streamUrl,
                         stationId = stationTokenOrId,

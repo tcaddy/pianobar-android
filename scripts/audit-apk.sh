@@ -238,11 +238,14 @@ else
   fail_msg "Exported component parsing failed; refusing to pass blindly"
 fi
 
-# Cleartext traffic - currently allowed by app; report as warning.
-if printf '%s\n' "$manifest" | grep -Eq 'usesCleartextTraffic(="true"|[^=]*0xffffffff)'; then
-  warn_msg "usesCleartextTraffic is enabled; confirm this is required and documented"
+# Cleartext traffic must stay disabled: targetSdk 36 denies it by default and the app
+# upgrades Pandora's http:// media/artwork URLs to https when parsing (PandoraApiClient).
+# Matches both manifest dumps: apkanalyzer XML ("true") and aapt2 xmltree, which prints
+# the binary boolean as "(type 0x12)0xffffffff".
+if printf '%s\n' "$manifest" | grep -Eq 'usesCleartextTraffic([^=]*)=("?true"?|\(type 0x12\)0xffffffff)'; then
+  fail_msg "usesCleartextTraffic is enabled; the app only talks https (see TRUST_AUDIT.md)"
 else
-  pass_msg "usesCleartextTraffic is not enabled"
+  pass_msg "Cleartext traffic is disabled"
 fi
 
 # Backup flags - informational
