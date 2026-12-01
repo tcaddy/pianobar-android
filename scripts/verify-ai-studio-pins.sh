@@ -1,24 +1,13 @@
 #!/usr/bin/env bash
-# Guard the build against drifting outside Google AI Studio's publish container.
-#
-# AI Studio does not honor gradle-wrapper.properties: its publish container runs a
-# pre-installed Gradle (9.3.1, observed via `gradle --version`) and only has the
-# android-36 and android-36.1 platform packages installed. CI, by contrast, does
-# honor the wrapper and installs whatever SDK packages the workflow lists, so it
-# will happily build with a newer toolchain than Publish can consume. This check
-# asserts the declared pins instead of waiting for a Publish failure.
-#
-# The pins and their rationale live in renovate.json (search for "AI Studio").
-# When the container is upgraded, change EXPECTED_* below, the pin rules in
-# renovate.json, and the SDK packages in .github/workflows/android-ci.yml
-# together, then confirm with a real Publish.
+# Fails if the build drifts outside AI Studio's publish container.
+# Why these values, and how to move them: TRUST_AUDIT.md, "Toolchain pins".
 #
 # Usage: scripts/verify-ai-studio-pins.sh
 set -euo pipefail
 
-EXPECTED_GRADLE="9.3.1"      # Gradle pre-installed in the publish container
-EXPECTED_COMPILE_SDK="36.1"  # container provides android-36 and android-36.1 only
-EXPECTED_TARGET_SDK="36"     # aligns with the highest platform the container ships
+EXPECTED_GRADLE="9.3.1"
+EXPECTED_COMPILE_SDK="36.1"
+EXPECTED_TARGET_SDK="36"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WRAPPER="$ROOT_DIR/gradle/wrapper/gradle-wrapper.properties"

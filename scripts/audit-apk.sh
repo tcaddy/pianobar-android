@@ -150,8 +150,7 @@ manifest=$(get_manifest)
 
 echo "-- Manifest checks --"
 
-# Debuggable
-if printf '%s\n' "$manifest" | grep -Eq 'android:debuggable(="true"|[^=]*true)'; then
+if printf '%s\n' "$manifest" | grep -Eq 'debuggable([^=]*)=("?true"?|\(type 0x12\)0xffffffff)'; then
   fail_msg "APK is debuggable"
 else
   pass_msg "APK is not debuggable"
@@ -238,10 +237,6 @@ else
   fail_msg "Exported component parsing failed; refusing to pass blindly"
 fi
 
-# Cleartext traffic must stay disabled: targetSdk 36 denies it by default and the app
-# upgrades Pandora's http:// media/artwork URLs to https when parsing (PandoraApiClient).
-# Matches both manifest dumps: apkanalyzer XML ("true") and aapt2 xmltree, which prints
-# the binary boolean as "(type 0x12)0xffffffff".
 if printf '%s\n' "$manifest" | grep -Eq 'usesCleartextTraffic([^=]*)=("?true"?|\(type 0x12\)0xffffffff)'; then
   fail_msg "usesCleartextTraffic is enabled; the app only talks https (see TRUST_AUDIT.md)"
 else
