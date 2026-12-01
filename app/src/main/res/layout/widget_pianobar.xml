@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -20,17 +21,23 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- RemoteViews has no flexbox; nested weights let the text column and
+             the fixed-size artwork share the available widget width. -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            tools:ignore="NestedWeights">
 
+            <!-- Per-theme tinting is applied to widget_music_icon at runtime, so
+                 keep the separate ImageView instead of a compound drawable. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                tools:ignore="UseCompoundDrawables">
 
                 <ImageView
                     android:id="@+id/widget_music_icon"
@@ -117,10 +124,14 @@
             android:src="@drawable/ic_notif_skip"
             android:tint="@color/widget_text_primary" />
 
+        <!-- RemoteViews only allows a fixed class whitelist, so use FrameLayout
+             (not Space) as the weighted spacer; lint's UselessLeaf does not
+             apply to this intentional layout filler. -->
         <FrameLayout
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            tools:ignore="UselessLeaf" />
 
         <ImageButton
             android:id="@+id/widget_btn_stop"

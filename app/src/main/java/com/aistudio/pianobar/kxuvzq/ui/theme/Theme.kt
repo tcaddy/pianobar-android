@@ -1,7 +1,6 @@
 package com.aistudio.pianobar.kxuvzq.ui.theme
 
 import android.app.Activity
-import android.graphics.drawable.ColorDrawable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -11,6 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 
 /** Supplies the selected palette to every terminal color accessor. */
@@ -76,7 +76,7 @@ fun MyApplicationTheme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val backgroundColor = palette.background.toArgb()
-                window.setBackgroundDrawable(ColorDrawable(backgroundColor))
+                window.setBackgroundDrawable(backgroundColor.toDrawable())
                 window.statusBarColor = backgroundColor
                 window.navigationBarColor = backgroundColor
                 val insetsController = WindowCompat.getInsetsController(window, view)
