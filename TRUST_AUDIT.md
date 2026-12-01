@@ -81,9 +81,11 @@ scripts/audit-apk.sh app/build/outputs/apk/release/app-release.apk
 **Checks performed:**
 
 - Exact permission allowlist matches the expected app permissions, including the app-scoped `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` injected by modern Android/AGP.
-- Release APK is not debuggable.
+- Release APK is not debuggable; fails if `android:debuggable` is set.
 - Exported components are checked against an allowlist; expected app components are `MainActivity` and `PianobarWidgetProvider`. Reviewed dependency-merged components (currently `androidx.profileinstaller.ProfileInstallReceiver`) are allowed only when explicitly documented.
 - Fails if `usesCleartextTraffic` is enabled (the app only talks https); reports backup flags for review.
+
+The two hard gates match both manifest formats the script can obtain: `apkanalyzer manifest print` emits XML (`android:debuggable="true"`), while the `aapt2 dump xmltree` fallback renders booleans as raw ints (`(type 0x12)0xffffffff`). A pattern that only matches the literal `true` passes silently whenever the fallback dumper supplies the manifest, so both gates accept either form.
 
 **Limitations:** This is a policy/allowlist gate, not behavioral analysis. It catches manifest drift but cannot prove runtime behavior.
 
