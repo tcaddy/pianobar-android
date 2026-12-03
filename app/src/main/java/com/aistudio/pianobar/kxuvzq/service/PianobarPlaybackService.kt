@@ -5,14 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -39,17 +40,24 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PianobarPlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
+class PianobarPlaybackService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
-    private lateinit var audioManager: AudioManager
-    private var audioFocusRequest: AudioFocusRequest? = null
     private var mediaSession: MediaSession? = null
     private val playerManager = PianobarPlayerManager.getInstance()
     private var rawArtworkBitmap: Bitmap? = null
     private var currentArtworkBitmap: Bitmap? = null
     private var currentArtworkUrl: String? = null
     private var currentThemeId: String? = null
+    private var isNoisyReceiverRegistered = false
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                playerManager.pauseFromBecomingNoisy()
+            }
+        }
+    }
 
     companion object {
         const val CHANNEL_ID = "pianobar_playback_channel"
@@ -80,18 +88,47 @@ class PianobarPlaybackService : Service(), AudioManager.OnAudioFocusChangeListen
 
     override fun onCreate() {
         super.onCreate()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        playerManager.initialize(applicationContext)
         createNotificationChannel()
         initMediaSession()
-        requestAudioFocus()
 
         // Sync with player state
         serviceScope.launch {
             playerManager.state.collect { state ->
+                syncBecomingNoisyRegistration(state.isPlaying)
                 syncArtworkAndMetadata(state)
                 updateMediaSessionPlaybackState(state)
                 updateNotification(state)
             }
+        }
+    }
+
+    private fun syncBecomingNoisyRegistration(isPlaying: Boolean) {
+        if (isPlaying && !isNoisyReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    becomingNoisyReceiver,
+                    IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                isNoisyReceiverRegistered = true
+            } catch (e: Exception) {
+                Log.w("PianobarService", "Failed to register ACTION_AUDIO_BECOMING_NOISY: ${e.message}")
+            }
+        } else if (!isPlaying && isNoisyReceiverRegistered) {
+            unregisterBecomingNoisyReceiver()
+        }
+    }
+
+    private fun unregisterBecomingNoisyReceiver() {
+        if (isNoisyReceiverRegistered) {
+            try {
+                unregisterReceiver(becomingNoisyReceiver)
+            } catch (e: Exception) {
+                Log.w("PianobarService", "Failed to unregister ACTION_AUDIO_BECOMING_NOISY: ${e.message}")
+            }
+            isNoisyReceiverRegistered = false
         }
     }
 
@@ -424,44 +461,10 @@ class PianobarPlaybackService : Service(), AudioManager.OnAudioFocusChangeListen
         }
     }
 
-    private fun requestAudioFocus() {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(audioAttributes)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(this)
-                .build()
-            audioManager.requestAudioFocus(audioFocusRequest!!)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        }
-    }
-
-    override fun onAudioFocusChange(focusChange: Int) {
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                playerManager.pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                playerManager.pause()
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                // Audio focus regained
-            }
-        }
-    }
-
     override fun onDestroy() {
+        unregisterBecomingNoisyReceiver()
         mediaSession?.release()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest!!)
-        }
+        playerManager.onServiceDestroyed()
         super.onDestroy()
     }
 
