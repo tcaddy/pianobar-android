@@ -126,14 +126,26 @@ class AudioFocusCoordinator(
 
     /**
      * Requests permanent media audio focus and verifies no call/communication session is active.
-     * Returns true ONLY when playback is safe and focus is granted immediately.
+     * When [reuseExistingFocus] is true (e.g. automatic track transitions while already playing)
+     * and we already hold audio focus, we keep the active focus grant without re-requesting from
+     * the background. Returns true ONLY when playback is safe and focus is granted immediately.
      */
-    fun acquireFocusForPlayback(): Boolean {
+    fun acquireFocusForPlayback(reuseExistingFocus: Boolean = false): Boolean {
         if (isCallOrCommunicationActive()) {
             interruptedByCall = true
             shouldAutoResumeOnFocusGain = false
             hasAudioFocus = false
             return false
+        }
+
+        if (reuseExistingFocus && hasAudioFocus) {
+            interruptedByCall = false
+            shouldAutoResumeOnFocusGain = false
+            if (isDucked) {
+                isDucked = false
+                onDuckChanged(false)
+            }
+            return true
         }
 
         val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -158,7 +170,14 @@ class AudioFocusCoordinator(
             )
         }
 
-        val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED && !isCallOrCommunicationActive()
+        if (isCallOrCommunicationActive()) {
+            interruptedByCall = true
+            shouldAutoResumeOnFocusGain = false
+            hasAudioFocus = false
+            return false
+        }
+
+        val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         hasAudioFocus = granted
         if (granted) {
             // Explicit user/app playback start clears any stale interruption guard.
@@ -168,6 +187,12 @@ class AudioFocusCoordinator(
                 isDucked = false
                 onDuckChanged(false)
             }
+        } else if (result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED && !interruptedByCall) {
+            // Brief non-call focus holder (e.g. navigation prompt) can resume once focus is granted.
+            transientLossTimestampMs = clockMs()
+            shouldAutoResumeOnFocusGain = true
+        } else {
+            shouldAutoResumeOnFocusGain = false
         }
         return granted
     }

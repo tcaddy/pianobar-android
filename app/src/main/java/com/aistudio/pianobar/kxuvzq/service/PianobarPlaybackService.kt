@@ -63,6 +63,10 @@ class PianobarPlaybackService : Service() {
         const val CHANNEL_ID = "pianobar_playback_channel"
         const val NOTIFICATION_ID = 4041
 
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         const val ACTION_START = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_START"
         const val ACTION_PLAY = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_PLAY"
         const val ACTION_PAUSE = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_PAUSE"
@@ -88,6 +92,7 @@ class PianobarPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         playerManager.initialize(applicationContext)
         createNotificationChannel()
         initMediaSession()
@@ -95,7 +100,7 @@ class PianobarPlaybackService : Service() {
         // Sync with player state
         serviceScope.launch {
             playerManager.state.collect { state ->
-                syncBecomingNoisyRegistration(state.isPlaying)
+                syncBecomingNoisyRegistration(state.isPlaying || state.isBuffering)
                 syncArtworkAndMetadata(state)
                 updateMediaSessionPlaybackState(state)
                 updateNotification(state)
@@ -432,7 +437,7 @@ class PianobarPlaybackService : Service() {
             .setLargeIcon(largeArt)
             .setContentIntent(openAppPendingIntent)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(isPlaying)
+            .setOngoing(isPlaying || state.isBuffering)
             // 0: Play / Pause
             .addAction(playPauseAction)
             // 1: Skip Next
@@ -462,6 +467,7 @@ class PianobarPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         unregisterBecomingNoisyReceiver()
         mediaSession?.release()
         playerManager.onServiceDestroyed()

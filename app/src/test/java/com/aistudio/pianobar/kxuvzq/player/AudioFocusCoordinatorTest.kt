@@ -332,4 +332,101 @@ class AudioFocusCoordinatorTest {
         assertFalse(manager.state.value.isPlaying)
         assertTrue(pauseReason?.isNotBlank() == true)
     }
+
+    @Test
+    fun reuseExistingFocus_keepsPlayingAcrossTrackTransitionsWhenNoCallActive() {
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            onPauseRequired = { _, _ -> },
+            onDuckChanged = {},
+            onAutoResumeAllowed = {}
+        )
+
+        assertTrue(coordinator.acquireFocusForPlayback(reuseExistingFocus = false))
+        assertTrue(coordinator.hasAudioFocus)
+
+        // Simulate Android denying a fresh background request later on a track change
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        assertTrue(
+            "Track advance while already holding focus must not re-fail in background",
+            coordinator.acquireFocusForPlayback(reuseExistingFocus = true)
+        )
+        assertTrue(coordinator.hasAudioFocus)
+
+        // However, if a phone call starts, reuseExistingFocus must still block immediately
+        audioManager.mode = AudioManager.MODE_IN_CALL
+        assertFalse(coordinator.acquireFocusForPlayback(reuseExistingFocus = true))
+        assertFalse(coordinator.hasAudioFocus)
+    }
+
+    @Test
+    fun delayedFocusOnNonCallInterruption_autoResumesWithinWindowAndStaysBlockedInCall() {
+        var nowMs = 1_000L
+        var autoResumeCount = 0
+
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            clockMs = { nowMs },
+            isPlaybackActiveOrBuffering = { true },
+            onPauseRequired = { _, _ -> },
+            onDuckChanged = {},
+            onAutoResumeAllowed = { autoResumeCount++ }
+        )
+
+        // Delayed focus due to a brief non-call sound should resume once granted within 10s
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+        assertFalse(coordinator.acquireFocusForPlayback(reuseExistingFocus = false))
+
+        nowMs += 2_000L
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(1, autoResumeCount)
+
+        // If delayed focus takes longer than 10s, do not surprise-resume
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+        assertFalse(coordinator.acquireFocusForPlayback(reuseExistingFocus = false))
+        nowMs += 15_000L
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(1, autoResumeCount)
+    }
+
+    @Test
+    fun trackTransitionWithHeldFocus_doesNotBlockNextTrackInPlayerManager() {
+        val manager = PianobarPlayerManager.createForTesting(PandoraApiClient())
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            isPlaybackActiveOrBuffering = { manager.state.value.isPlaying || manager.state.value.isBuffering },
+            onPauseRequired = { reason, permanent ->
+                manager.pauseForInterruption(reason, abandonFocus = permanent)
+            },
+            onDuckChanged = {},
+            onAutoResumeAllowed = {}
+        )
+        manager.audioFocusCoordinator = coordinator
+        assertTrue(coordinator.acquireFocusForPlayback(reuseExistingFocus = false))
+
+        // Background focus requests fail on this OS, but we already hold focus from active session
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        val nextTrack = Track(
+            id = "t2",
+            title = "Song Two",
+            artist = "Artist Two",
+            album = "Album Two",
+            artworkUrl = "",
+            durationMs = 200_000L,
+            streamUrl = "https://audio.pandora.com/song2.mp4",
+            stationId = "s1"
+        )
+        manager.playTrack(nextTrack, reuseExistingFocus = true)
+
+        assertEquals("t2", manager.state.value.currentTrack?.id)
+        assertFalse(
+            "Next track should not be blocked when focus is already held",
+            manager.state.value.logs.any { it.prefix == "[!]" && it.message.contains("Blocked") }
+        )
+        manager.stopPlayback()
+    }
 }
+

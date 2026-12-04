@@ -55,6 +55,9 @@ class PianobarPlayerManager internal constructor(
     // Live FIFO track queue per station token/id (matching pianobar's linked-list playlist)
     private val stationPlaylistQueues = mutableMapOf<String, ArrayDeque<Track>>()
     private var isFetchingPlaylist = false
+    private var playlistFetchJob: Job? = null
+    private var activeFetchStationId: String? = null
+    private var pendingAutoPlayForStationId: String? = null
 
     // Network failure & expired playlist detection state
     private var currentPlaybackAttemptId: Long = 0L
@@ -79,7 +82,12 @@ class PianobarPlayerManager internal constructor(
     private var startWhenPreparedForAttempt: Boolean = true
 
     @Volatile
+    private var isCurrentPlayerPrepared: Boolean = false
+
+    @Volatile
     private var pausedByUserOrInterruption: Boolean = false
+
+    private var transitionWakeLock: PowerManager.WakeLock? = null
 
     fun initialize(context: Context) {
         if (appContext == null) {
@@ -278,7 +286,7 @@ class PianobarPlayerManager internal constructor(
                 )
             }
             notifyState()
-            if (autoPlay) playTrack(firstTrack)
+            if (autoPlay) playTrack(firstTrack, reuseExistingFocus = false)
             // Pre-fetch if queue is low
             checkAndReplenishPlaylist(station.id)
             return
@@ -289,24 +297,64 @@ class PianobarPlayerManager internal constructor(
     }
 
     private fun fetchPlaylistAndPlay(station: Station, autoPlay: Boolean) {
-        if (!_state.value.isUserLoggedIn || isFetchingPlaylist) return
+        if (!_state.value.isUserLoggedIn) return
         if (autoPlay) {
             pausedByUserOrInterruption = false
+            acquireTransitionWakeLock()
         }
+        if (isFetchingPlaylist) {
+            if (activeFetchStationId == station.id) {
+                if (autoPlay) {
+                    pendingAutoPlayForStationId = station.id
+                    _state.update { it.copy(isBuffering = true) }
+                    notifyState()
+                }
+                return
+            }
+            playlistFetchJob?.cancel()
+            playlistFetchJob = null
+            isFetchingPlaylist = false
+        }
+
         isFetchingPlaylist = true
+        activeFetchStationId = station.id
+        pendingAutoPlayForStationId = if (autoPlay) station.id else null
         _state.update { it.copy(isBuffering = true) }
         notifyState()
 
         addLog("[i]", "Receiving new playlist for \"${station.name}\"...", LogType.INFO)
-        scope.launch {
+        playlistFetchJob = scope.launch {
             try {
-                val liveTracks = pandoraApiClient.fetchStationPlaylist(station.id)
+                var liveTracks: List<Track> = emptyList()
+                var lastError: Exception? = null
+                val maxAttempts = if (autoPlay) 3 else 1
+
+                for (attempt in 0 until maxAttempts) {
+                    if (!isActive) return@launch
+                    if (autoPlay && (pausedByUserOrInterruption || audioFocusCoordinator?.isCallOrCommunicationActive() == true)) {
+                        break
+                    }
+                    try {
+                        liveTracks = pandoraApiClient.fetchStationPlaylist(station.id)
+                        lastError = null
+                        if (liveTracks.isNotEmpty()) break
+                    } catch (e: Exception) {
+                        lastError = e
+                        Log.w("PianobarPlayer", "Playlist fetch attempt ${attempt + 1} failed: ${e.message}")
+                        pandoraApiClient.resetNetworkConnections()
+                    }
+                    if (attempt < maxAttempts - 1 && autoPlay && !pausedByUserOrInterruption) {
+                        delay(1_500L)
+                    }
+                }
+
                 val queue = stationPlaylistQueues.getOrPut(station.id) { ArrayDeque() }
                 queue.addAll(liveTracks)
 
                 if (queue.isNotEmpty()) {
                     waitingForNetworkRecovery = false
                     networkInvalidatedPlaylist = false
+                    val shouldPlayNow = (autoPlay || pendingAutoPlayForStationId == station.id) && !pausedByUserOrInterruption
                     val nextTrack = queue.removeFirst()
                     _state.update {
                         it.copy(
@@ -319,26 +367,30 @@ class PianobarPlayerManager internal constructor(
                     }
                     addLog("[#]", "Loaded ${liveTracks.size} tracks from Pandora Music Genome.", LogType.INFO)
                     notifyState()
-                    if (autoPlay && !pausedByUserOrInterruption) {
-                        playTrack(nextTrack)
+                    if (shouldPlayNow) {
+                        playTrack(nextTrack, reuseExistingFocus = true)
+                    } else {
+                        releaseTransitionWakeLock()
                     }
                 } else {
-                    waitingForNetworkRecovery = autoPlay && !pausedByUserOrInterruption
+                    val shouldRetryLater = (autoPlay || pendingAutoPlayForStationId == station.id) && !pausedByUserOrInterruption
+                    waitingForNetworkRecovery = shouldRetryLater
                     networkInvalidatedPlaylist = true
-                    addLog("[!]", "Could not load tracks for \"${station.name}\". Waiting for network or tap Skip [n] to retry.", LogType.WARNING)
+                    if (lastError != null) {
+                        addLog("[!]", "Network error fetching playlist: ${lastError.message}. Tuner connection reset.", LogType.WARNING)
+                    } else {
+                        addLog("[!]", "Could not load tracks for \"${station.name}\". Waiting for network or tap Skip [n] to retry.", LogType.WARNING)
+                    }
                     _state.update { it.copy(isBuffering = false, isPlaying = false) }
                     notifyState()
+                    releaseTransitionWakeLock()
                 }
-            } catch (e: Exception) {
-                Log.e("PianobarPlayer", "Failed to fetch playlist", e)
-                waitingForNetworkRecovery = autoPlay && !pausedByUserOrInterruption
-                networkInvalidatedPlaylist = true
-                addLog("[!]", "Network error fetching playlist: ${e.message}. Tuner connection reset.", LogType.WARNING)
-                pandoraApiClient.resetNetworkConnections()
-                _state.update { it.copy(isBuffering = false, isPlaying = false) }
-                notifyState()
             } finally {
                 isFetchingPlaylist = false
+                if (activeFetchStationId == station.id) {
+                    activeFetchStationId = null
+                    pendingAutoPlayForStationId = null
+                }
             }
         }
     }
@@ -347,30 +399,58 @@ class PianobarPlayerManager internal constructor(
         val queue = stationPlaylistQueues[stationId] ?: return
         if (queue.size <= 2 && !isFetchingPlaylist && _state.value.isUserLoggedIn) {
             isFetchingPlaylist = true
-            scope.launch {
+            activeFetchStationId = stationId
+            playlistFetchJob = scope.launch {
                 try {
                     val moreTracks = pandoraApiClient.fetchStationPlaylist(stationId)
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
                         addLog("[i]", "Replenished playlist with ${moreTracks.size} additional tracks from Pandora.", LogType.INFO)
                     }
+                    if (pendingAutoPlayForStationId == stationId && !pausedByUserOrInterruption) {
+                        pendingAutoPlayForStationId = null
+                        val station = _state.value.currentStation
+                        if (queue.isNotEmpty()) {
+                            val nextTrack = queue.removeFirst()
+                            playTrack(nextTrack, reuseExistingFocus = true)
+                        } else if (station != null && station.id == stationId) {
+                            isFetchingPlaylist = false
+                            activeFetchStationId = null
+                            fetchPlaylistAndPlay(station, autoPlay = true)
+                            return@launch
+                        }
+                    }
                 } catch (e: Exception) {
                     Log.w("PianobarPlayer", "Replenish error: ${e.message}")
+                    if (pendingAutoPlayForStationId == stationId && !pausedByUserOrInterruption) {
+                        pendingAutoPlayForStationId = null
+                        val station = _state.value.currentStation
+                        if (station != null && station.id == stationId) {
+                            isFetchingPlaylist = false
+                            activeFetchStationId = null
+                            fetchPlaylistAndPlay(station, autoPlay = true)
+                            return@launch
+                        }
+                    }
                 } finally {
                     isFetchingPlaylist = false
+                    if (activeFetchStationId == stationId) {
+                        activeFetchStationId = null
+                    }
                 }
             }
         }
     }
 
-    fun playTrack(track: Track) {
+    fun playTrack(track: Track, reuseExistingFocus: Boolean = false) {
         stopPlayback()
         val attemptId = currentPlaybackAttemptId
         var isPreparedForAttempt = false
 
-        if (!canAcquirePlaybackFocus("playback")) {
+        if (!canAcquirePlaybackFocus("playback", reuseExistingFocus = reuseExistingFocus)) {
             pausedByUserOrInterruption = true
             startWhenPreparedForAttempt = false
+            releaseTransitionWakeLock()
             _state.update {
                 it.copy(
                     currentTrack = track,
@@ -386,10 +466,14 @@ class PianobarPlayerManager internal constructor(
             return
         }
 
+        acquireTransitionWakeLock()
         pausedByUserOrInterruption = false
         startWhenPreparedForAttempt = true
+        isCurrentPlayerPrepared = false
 
-        appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+        if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
+            appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+        }
         _state.update {
             it.copy(
                 currentTrack = track,
@@ -439,10 +523,12 @@ class PianobarPlayerManager internal constructor(
                 setOnPreparedListener { mp ->
                     if (attemptId != currentPlaybackAttemptId) return@setOnPreparedListener
                     isPreparedForAttempt = true
+                    isCurrentPlayerPrepared = true
                     streamWatchdogJob?.cancel()
                     waitingForNetworkRecovery = false
 
                     if (!startWhenPreparedForAttempt || !isPlaybackPermittedNow()) {
+                        releaseTransitionWakeLock()
                         _state.update {
                             it.copy(
                                 isBuffering = false,
@@ -463,6 +549,7 @@ class PianobarPlayerManager internal constructor(
                         )
                     }
                     mp.start()
+                    releaseTransitionWakeLock()
                     startProgressTracker(attemptId, track)
                     notifyState()
                     addLog("[#]", "Started streaming playback.", LogType.INFO)
@@ -533,9 +620,17 @@ class PianobarPlayerManager internal constructor(
         stopPlayback()
         _state.update { it.copy(isBuffering = false, isPlaying = false) }
         notifyState()
+        if (pausedByUserOrInterruption) {
+            releaseTransitionWakeLock()
+            return
+        }
 
         consecutivePlaybackFailures++
-        val station = _state.value.currentStation ?: _stations.value.firstOrNull() ?: return
+        val station = _state.value.currentStation ?: _stations.value.firstOrNull()
+        if (station == null) {
+            releaseTransitionWakeLock()
+            return
+        }
         val queue = stationPlaylistQueues.getOrPut(station.id) { ArrayDeque() }
 
         // Prune any time-expired tracks from the cached queue
@@ -546,6 +641,7 @@ class PianobarPlayerManager internal constructor(
         if (hasTriedFreshPlaylistInFailureStreak && consecutivePlaybackFailures >= 3) {
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
+            releaseTransitionWakeLock()
             addLog("[!]", "Stream failed ($reason) after refreshing playlist. Waiting for stable network or tap Skip [n] to retry.", LogType.WARNING)
             return
         }
@@ -570,18 +666,46 @@ class PianobarPlayerManager internal constructor(
         } else if (queue.isNotEmpty()) {
             val nextTrack = queue.removeFirst()
             addLog("[n]", "Skipping failed track -> Next: \"${nextTrack.title}\"", LogType.COMMAND)
-            playTrack(nextTrack)
+            playTrack(nextTrack, reuseExistingFocus = true)
             checkAndReplenishPlaylist(station.id)
         } else {
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
+            releaseTransitionWakeLock()
             addLog("[!]", "No playable tracks available ($reason). Waiting for network or tap Skip [n] to retry.", LogType.WARNING)
         }
     }
 
-    private fun canAcquirePlaybackFocus(actionLabel: String): Boolean {
+    private fun acquireTransitionWakeLock() {
+        val context = appContext ?: return
+        try {
+            val wl = transitionWakeLock ?: (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pianobar:TrackTransition")
+                ?.apply { setReferenceCounted(false) }
+                ?.also { transitionWakeLock = it }
+            if (wl != null && !wl.isHeld) {
+                wl.acquire(25_000L)
+            }
+        } catch (e: Exception) {
+            Log.w("PianobarPlayer", "WakeLock acquire skipped: ${e.message}")
+        }
+    }
+
+    private fun releaseTransitionWakeLock() {
+        try {
+            transitionWakeLock?.let {
+                if (it.isHeld) {
+                    it.release()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("PianobarPlayer", "WakeLock release skipped: ${e.message}")
+        }
+    }
+
+    private fun canAcquirePlaybackFocus(actionLabel: String, reuseExistingFocus: Boolean = false): Boolean {
         val coordinator = audioFocusCoordinator ?: return true
-        if (coordinator.acquireFocusForPlayback()) {
+        if (coordinator.acquireFocusForPlayback(reuseExistingFocus = reuseExistingFocus)) {
             return true
         }
         addLog("[!]", "Blocked $actionLabel: active phone call or audio focus unavailable.", LogType.WARNING)
@@ -603,10 +727,8 @@ class PianobarPlayerManager internal constructor(
     }
 
     private fun resumeAfterBriefInterruption() {
-        if (!_state.value.isPlaying && pausedByUserOrInterruption && !networkInvalidatedPlaylist) {
-            val player = mediaPlayer
-            val track = _state.value.currentTrack
-            if (player != null && track != null && !PlaylistCachePolicy.isTrackExpired(track)) {
+        if (!_state.value.isPlaying && pausedByUserOrInterruption) {
+            if (_state.value.currentTrack != null || _state.value.currentStation != null) {
                 play()
             }
         }
@@ -627,6 +749,7 @@ class PianobarPlayerManager internal constructor(
         streamWatchdogJob = null
         bufferingWatchdogJob?.cancel()
         bufferingWatchdogJob = null
+        releaseTransitionWakeLock()
         if (abandonFocus) {
             audioFocusCoordinator?.abandonFocus()
         }
@@ -710,8 +833,16 @@ class PianobarPlayerManager internal constructor(
                     clearExpiredOrInvalidatedQueue(station.id)
                     addLog("[i]", "Cached stream expired after pause/network change. Fetching fresh tracks...", LogType.INFO)
                     fetchPlaylistAndPlay(station, autoPlay = true)
+                } else if (!isCurrentPlayerPrepared) {
+                    if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
+                        appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+                    }
+                    _state.update { it.copy(isBuffering = true) }
+                    notifyState()
                 } else {
-                    appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+                    if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
+                        appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+                    }
                     player.start()
                     _state.update { it.copy(isPlaying = true, isBuffering = false) }
                     startProgressTracker(currentPlaybackAttemptId, track)
@@ -722,7 +853,7 @@ class PianobarPlayerManager internal constructor(
                 val track = _state.value.currentTrack
                 val station = _state.value.currentStation ?: _stations.value.firstOrNull()
                 if (track != null && !waitingForNetworkRecovery && !networkInvalidatedPlaylist && !PlaylistCachePolicy.isTrackExpired(track)) {
-                    playTrack(track)
+                    playTrack(track, reuseExistingFocus = true)
                 } else if (station != null) {
                     waitingForNetworkRecovery = false
                     clearExpiredOrInvalidatedQueue(station.id)
@@ -742,6 +873,7 @@ class PianobarPlayerManager internal constructor(
         streamWatchdogJob = null
         bufferingWatchdogJob?.cancel()
         bufferingWatchdogJob = null
+        releaseTransitionWakeLock()
         audioFocusCoordinator?.clearPendingAutoResume()
         audioFocusCoordinator?.abandonFocus()
         var changed = false
@@ -769,6 +901,7 @@ class PianobarPlayerManager internal constructor(
             return
         }
         val station = _state.value.currentStation ?: _stations.value.firstOrNull() ?: return
+        acquireTransitionWakeLock()
         // Stop current media player immediately to release any hanging network socket
         stopPlayback()
         waitingForNetworkRecovery = false
@@ -793,7 +926,7 @@ class PianobarPlayerManager internal constructor(
         if (queue.isNotEmpty()) {
             val nextTrack = queue.removeFirst()
             addLog("[n]", "Skipping track -> Next: \"${nextTrack.title}\"", LogType.COMMAND)
-            playTrack(nextTrack)
+            playTrack(nextTrack, reuseExistingFocus = true)
             checkAndReplenishPlaylist(station.id)
         } else {
             // Queue empty or stale after network outage -> evict dead sockets and re-fetch from scratch
@@ -1070,6 +1203,7 @@ class PianobarPlayerManager internal constructor(
 
     fun logoutAccount() {
         stopPlayback()
+        releaseTransitionWakeLock()
         pausedByUserOrInterruption = true
         audioFocusCoordinator?.clearPendingAutoResume()
         audioFocusCoordinator?.abandonFocus()
@@ -1282,6 +1416,7 @@ class PianobarPlayerManager internal constructor(
 
     fun stopPlayback() {
         currentPlaybackAttemptId++
+        isCurrentPlayerPrepared = false
         streamWatchdogJob?.cancel()
         streamWatchdogJob = null
         bufferingWatchdogJob?.cancel()
