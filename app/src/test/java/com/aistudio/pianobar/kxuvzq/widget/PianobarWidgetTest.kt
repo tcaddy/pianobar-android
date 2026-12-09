@@ -5,8 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
@@ -14,18 +17,35 @@ import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarArtworkRenderer
+import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarThemes
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PianobarWidgetTest {
+
+    @Before
+    fun setUp() {
+        PianobarWidgetProvider.clearArtworkCacheForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        PianobarWidgetProvider.clearArtworkCacheForTesting()
+    }
 
     @Test
     fun widgetDrawablesInflateCleanly() {
@@ -204,5 +224,163 @@ class PianobarWidgetTest {
             "PianobarWidgetProvider must be registered in AndroidManifest",
             receivers.any { it.activityInfo.name == PianobarWidgetProvider::class.java.name }
         )
+    }
+
+    @Test
+    fun staleArtworkCallbackDoesNotPoisonCurrentSongCacheOrWidget() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowWidgetManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+        val widgetId = shadowWidgetManager.createWidget(
+            PianobarWidgetProvider::class.java,
+            R.layout.widget_pianobar
+        )
+
+        val song1Url = "https://art.example/song1.jpg"
+        val song2Url = "https://art.example/song2.jpg"
+        val song1Bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+        }
+        val song2Bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLUE)
+        }
+
+        val song2State = PlayerState(
+            currentStation = Station(id = "s-1", name = "Synthwave Radio", description = "", genre = "Electronic"),
+            currentTrack = Track(
+                id = "t-2",
+                title = "Song Two",
+                artist = "Artist Two",
+                album = "Album Two",
+                artworkUrl = song2Url,
+                streamUrl = "",
+                stationId = "s-1",
+                audioBitrate = "AAC 192k"
+            ),
+            isPlaying = true,
+            isUserLoggedIn = true
+        )
+
+        // Late async completion from Song 1 arrives after player already moved to Song 2
+        PianobarWidgetProvider.updateAllWidgets(
+            context = context,
+            state = song2State,
+            artworkBitmap = song1Bitmap,
+            expectedArtworkUrl = song1Url
+        )
+
+        assertNull(
+            "Song 1 artwork must never be cached under Song 2's URL",
+            PianobarWidgetProvider.getCachedRawArtworkForTesting(song2Url)
+        )
+        assertEquals("" to false, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+
+        val expectedPlaceholder = PianobarArtworkRenderer.renderThemedPlaceholder(
+            context = context,
+            palette = PianobarThemes.fromId(song2State.themeId),
+            targetPx = 160,
+            cornerRadiusRatio = 0.16f
+        )
+        val fallbackView = shadowWidgetManager.getViewFor(widgetId)
+        val fallbackArt = (fallbackView.findViewById<ImageView>(R.id.widget_artwork).drawable as BitmapDrawable).bitmap
+        assertEquals("Song Two", fallbackView.findViewById<TextView>(R.id.widget_title).text.toString())
+        assertTrue(
+            "Widget must render themed placeholder rather than Song 1's stale bitmap alongside Song 2's title",
+            fallbackArt.sameAs(expectedPlaceholder)
+        )
+
+        // Real Song 2 artwork arrives
+        PianobarWidgetProvider.updateAllWidgets(
+            context = context,
+            state = song2State,
+            artworkBitmap = song2Bitmap,
+            expectedArtworkUrl = song2Url
+        )
+
+        assertSame(song2Bitmap, PianobarWidgetProvider.getCachedRawArtworkForTesting(song2Url))
+        assertEquals(song2Url to true, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+        val updatedView = shadowWidgetManager.getViewFor(widgetId)
+        val updatedArt = (updatedView.findViewById<ImageView>(R.id.widget_artwork).drawable as BitmapDrawable).bitmap
+        assertFalse("Widget artwork should replace placeholder once real Song 2 art loads", updatedArt.sameAs(expectedPlaceholder))
+    }
+
+    @Test
+    fun perUrlArtworkCacheIsolatesTracksAndClearsArtOnBlankUrl() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowWidgetManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+        val widgetId = shadowWidgetManager.createWidget(
+            PianobarWidgetProvider::class.java,
+            R.layout.widget_pianobar
+        )
+
+        val url1 = "https://art.example/track-a.jpg"
+        val url2 = "https://art.example/track-b.jpg"
+        val bmp1 = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+        val bmp2 = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+
+        val trackA = Track(
+            id = "a",
+            title = "Track A",
+            artist = "Artist A",
+            album = "Album A",
+            artworkUrl = url1,
+            streamUrl = "",
+            stationId = "s-1"
+        )
+        val trackB = Track(
+            id = "b",
+            title = "Track B",
+            artist = "Artist B",
+            album = "Album B",
+            artworkUrl = url2,
+            streamUrl = "",
+            stationId = "s-1"
+        )
+        val trackNoArt = Track(
+            id = "c",
+            title = "Track C",
+            artist = "Artist C",
+            album = "Album C",
+            artworkUrl = "",
+            streamUrl = "",
+            stationId = "s-1"
+        )
+
+        PianobarWidgetProvider.updateAllWidgets(
+            context,
+            PlayerState(currentTrack = trackA, isPlaying = true, isUserLoggedIn = true),
+            artworkBitmap = bmp1,
+            expectedArtworkUrl = url1
+        )
+        PianobarWidgetProvider.updateAllWidgets(
+            context,
+            PlayerState(currentTrack = trackB, isPlaying = true, isUserLoggedIn = true),
+            artworkBitmap = bmp2,
+            expectedArtworkUrl = url2
+        )
+
+        assertSame(bmp1, PianobarWidgetProvider.getCachedRawArtworkForTesting(url1))
+        assertSame(bmp2, PianobarWidgetProvider.getCachedRawArtworkForTesting(url2))
+        assertEquals(url2 to true, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+
+        val expectedPlaceholder = PianobarArtworkRenderer.renderThemedPlaceholder(
+            context = context,
+            palette = PianobarThemes.fromId(PianobarThemes.DEFAULT_ID),
+            targetPx = 160,
+            cornerRadiusRatio = 0.16f
+        )
+        val viewB = shadowWidgetManager.getViewFor(widgetId)
+        val artB = (viewB.findViewById<ImageView>(R.id.widget_artwork).drawable as BitmapDrawable).bitmap
+        assertFalse(artB.sameAs(expectedPlaceholder))
+
+        // Transitioning to a track with blank artworkUrl must render themed placeholder, not Track B's cached bitmap
+        PianobarWidgetProvider.updateAllWidgets(
+            context,
+            PlayerState(currentTrack = trackNoArt, isPlaying = true, isUserLoggedIn = true)
+        )
+        assertEquals("" to false, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+        val viewC = shadowWidgetManager.getViewFor(widgetId)
+        val artC = (viewC.findViewById<ImageView>(R.id.widget_artwork).drawable as BitmapDrawable).bitmap
+        assertEquals("Track C", viewC.findViewById<TextView>(R.id.widget_title).text.toString())
+        assertTrue(artC.sameAs(expectedPlaceholder))
     }
 }

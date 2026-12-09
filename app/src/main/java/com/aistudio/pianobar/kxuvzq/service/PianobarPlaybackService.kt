@@ -22,7 +22,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
-import coil.ImageLoader
+import coil.Coil
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.aistudio.pianobar.kxuvzq.MainActivity
@@ -37,6 +37,8 @@ import com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -49,6 +51,10 @@ class PianobarPlaybackService : Service() {
     private var currentArtworkBitmap: Bitmap? = null
     private var currentArtworkUrl: String? = null
     private var currentThemeId: String? = null
+    private var artworkFetchJob: Job? = null
+    private var lastFailedArtworkUrl: String? = null
+    private var lastFailedArtworkAtMs: Long = 0L
+    private var artworkRetryCount: Int = 0
     private var isNoisyReceiverRegistered = false
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -62,6 +68,8 @@ class PianobarPlaybackService : Service() {
     companion object {
         const val CHANNEL_ID = "pianobar_playback_channel"
         const val NOTIFICATION_ID = 4041
+        private const val MAX_SERVICE_ARTWORK_COOLDOWN_RETRIES = 4
+        private const val SERVICE_ARTWORK_RETRY_COOLDOWN_MS = 8_000L
 
         @Volatile
         var isRunning: Boolean = false
@@ -172,30 +180,28 @@ class PianobarPlaybackService : Service() {
         val trackUrl = track?.artworkUrl
         val palette = PianobarThemes.fromId(state.themeId)
 
-        // If track artwork URL changed, fetch raw bitmap asynchronously and apply current theme
+        // If track artwork URL changed, clear stale bitmaps, cancel prior fetch, and load new art
         if (trackUrl != currentArtworkUrl) {
+            artworkFetchJob?.cancel()
+            artworkFetchJob = null
             currentArtworkUrl = trackUrl
             currentThemeId = palette.id
-            serviceScope.launch {
-                val loadedRaw = if (!trackUrl.isNullOrBlank()) loadRawArtwork(trackUrl) else null
-                rawArtworkBitmap = loadedRaw
-                val latestState = playerManager.state.value
-                val latestPalette = PianobarThemes.fromId(latestState.themeId)
-                val themedArt = PianobarArtworkRenderer.renderThemedArtwork(
-                    context = this@PianobarPlaybackService,
-                    rawArtwork = loadedRaw,
-                    palette = latestPalette,
-                    targetPx = 320,
-                    cornerRadiusRatio = 0.08f
-                )
-                currentArtworkBitmap = themedArt
-                updateMediaMetadata(latestState.currentTrack, latestState, themedArt)
-                updateNotification(latestState)
-                PianobarWidgetProvider.updateAllWidgets(
-                    this@PianobarPlaybackService,
-                    latestState,
-                    loadedRaw
-                )
+            rawArtworkBitmap = null
+            lastFailedArtworkUrl = null
+            artworkRetryCount = 0
+
+            val placeholderArt = PianobarArtworkRenderer.renderThemedArtwork(
+                context = this,
+                rawArtwork = null,
+                palette = palette,
+                targetPx = 320,
+                cornerRadiusRatio = 0.08f
+            )
+            currentArtworkBitmap = placeholderArt
+            updateMediaMetadata(track, state, placeholderArt)
+
+            if (!trackUrl.isNullOrBlank()) {
+                startServiceArtworkFetch(trackUrl)
             }
         } else if (palette.id != currentThemeId || currentArtworkBitmap == null) {
             // Theme changed (or first metadata pass): re-render lockscreen art with new theme immediately
@@ -211,22 +217,97 @@ class PianobarPlaybackService : Service() {
             updateMediaMetadata(track, state, themedArt)
             updateNotification(state)
         } else {
+            if (!trackUrl.isNullOrBlank() &&
+                rawArtworkBitmap == null &&
+                artworkFetchJob?.isActive != true &&
+                shouldRetryArtworkFetch(trackUrl)
+            ) {
+                startServiceArtworkFetch(trackUrl)
+            }
             // Keep existing themed artwork bitmap so lockscreen does not flicker or drop art
             updateMediaMetadata(track, state, currentArtworkBitmap)
+        }
+    }
+
+    private fun shouldRetryArtworkFetch(url: String): Boolean {
+        if (url.isBlank()) return false
+        if (lastFailedArtworkUrl != url) return true
+        if (artworkRetryCount >= MAX_SERVICE_ARTWORK_COOLDOWN_RETRIES) return false
+        return (System.currentTimeMillis() - lastFailedArtworkAtMs) >= SERVICE_ARTWORK_RETRY_COOLDOWN_MS
+    }
+
+    private fun startServiceArtworkFetch(targetUrl: String) {
+        artworkFetchJob?.cancel()
+        artworkFetchJob = serviceScope.launch {
+            val backoffMs = longArrayOf(0L, 450L, 1_350L)
+            var loadedRaw: Bitmap? = null
+
+            for (attempt in backoffMs.indices) {
+                ensureActive()
+                if (currentArtworkUrl != targetUrl ||
+                    playerManager.state.value.currentTrack?.artworkUrl != targetUrl
+                ) {
+                    return@launch
+                }
+                if (attempt > 0) {
+                    delay(backoffMs[attempt])
+                    ensureActive()
+                    if (currentArtworkUrl != targetUrl ||
+                        playerManager.state.value.currentTrack?.artworkUrl != targetUrl
+                    ) {
+                        return@launch
+                    }
+                }
+                loadedRaw = loadRawArtwork(targetUrl)?.takeIf { !it.isRecycled }
+                if (loadedRaw != null) break
+            }
+
+            val latestState = playerManager.state.value
+            if (currentArtworkUrl != targetUrl || latestState.currentTrack?.artworkUrl != targetUrl) {
+                return@launch
+            }
+
+            if (loadedRaw != null) {
+                rawArtworkBitmap = loadedRaw
+                lastFailedArtworkUrl = null
+                artworkRetryCount = 0
+                val latestPalette = PianobarThemes.fromId(latestState.themeId)
+                currentThemeId = latestPalette.id
+                val themedArt = PianobarArtworkRenderer.renderThemedArtwork(
+                    context = this@PianobarPlaybackService,
+                    rawArtwork = loadedRaw,
+                    palette = latestPalette,
+                    targetPx = 320,
+                    cornerRadiusRatio = 0.08f
+                )
+                currentArtworkBitmap = themedArt
+                updateMediaMetadata(latestState.currentTrack, latestState, themedArt)
+                updateNotification(latestState)
+                PianobarWidgetProvider.updateAllWidgets(
+                    context = this@PianobarPlaybackService,
+                    state = latestState,
+                    artworkBitmap = loadedRaw,
+                    expectedArtworkUrl = targetUrl
+                )
+            } else {
+                artworkRetryCount = if (lastFailedArtworkUrl == targetUrl) artworkRetryCount + 1 else 1
+                lastFailedArtworkUrl = targetUrl
+                lastFailedArtworkAtMs = System.currentTimeMillis()
+            }
         }
     }
 
     private suspend fun loadRawArtwork(url: String): Bitmap? = withContext(Dispatchers.IO) {
         try {
             if (url.isNotBlank()) {
-                val loader = ImageLoader(this@PianobarPlaybackService)
+                val loader = Coil.imageLoader(this@PianobarPlaybackService)
                 val request = ImageRequest.Builder(this@PianobarPlaybackService)
                     .data(url)
                     .allowHardware(false)
                     .build()
                 val result = loader.execute(request)
                 if (result is SuccessResult) {
-                    val bmp = (result.drawable as? BitmapDrawable)?.bitmap
+                    val bmp = (result.drawable as? BitmapDrawable)?.bitmap?.takeIf { !it.isRecycled }
                     if (bmp != null) return@withContext bmp
                 }
             }
@@ -468,6 +549,8 @@ class PianobarPlaybackService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        artworkFetchJob?.cancel()
+        artworkFetchJob = null
         unregisterBecomingNoisyReceiver()
         mediaSession?.release()
         playerManager.onServiceDestroyed()

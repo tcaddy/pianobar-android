@@ -15,7 +15,7 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
-import coil.ImageLoader
+import coil.Coil
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.aistudio.pianobar.kxuvzq.MainActivity
@@ -33,15 +33,18 @@ import com.aistudio.pianobar.kxuvzq.ui.theme.SolarizedPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class PianobarWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
+        val appContext = context.applicationContext
         val playerManager = PianobarPlayerManager.getInstance()
-        playerManager.initialize(context.applicationContext)
-        updateAllWidgets(context, playerManager.state.value, cachedRawArtworkFor(playerManager.state.value))
+        playerManager.initialize(appContext)
+        updateAllWidgets(appContext, playerManager.state.value)
     }
 
     override fun onUpdate(
@@ -50,16 +53,14 @@ class PianobarWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+        val appContext = context.applicationContext
         val playerManager = PianobarPlayerManager.getInstance()
-        playerManager.initialize(context.applicationContext)
-        val state = playerManager.state.value
-        val themedArt = resolveThemedBitmap(context.applicationContext, state, cachedRawArtworkFor(state))
-        updateWidgetsForIds(
-            context = context,
+        playerManager.initialize(appContext)
+        pushWidgetsForIds(
+            appContext = appContext,
             appWidgetManager = appWidgetManager,
             appWidgetIds = appWidgetIds,
-            state = state,
-            themedArtwork = themedArt
+            state = playerManager.state.value
         )
     }
 
@@ -70,16 +71,14 @@ class PianobarWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val appContext = context.applicationContext
         val playerManager = PianobarPlayerManager.getInstance()
-        playerManager.initialize(context.applicationContext)
-        val state = playerManager.state.value
-        val themedArt = resolveThemedBitmap(context.applicationContext, state, cachedRawArtworkFor(state))
-        updateWidgetsForIds(
-            context = context,
+        playerManager.initialize(appContext)
+        pushWidgetsForIds(
+            appContext = appContext,
             appWidgetManager = appWidgetManager,
             appWidgetIds = intArrayOf(appWidgetId),
-            state = state,
-            themedArtwork = themedArt
+            state = playerManager.state.value
         )
     }
 
@@ -102,8 +101,7 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Unable to stop playback service from widget: ${e.message}")
                 }
-                val state = playerManager.state.value
-                updateAllWidgets(appContext, state, cachedRawArtworkFor(state))
+                updateAllWidgets(appContext, playerManager.state.value)
             }
             ACTION_WIDGET_TOGGLE -> {
                 if (!playerManager.state.value.isUserLoggedIn) {
@@ -115,7 +113,7 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 if (updated.isPlaying || updated.isBuffering) {
                     PianobarPlaybackService.start(appContext)
                 }
-                updateAllWidgets(appContext, updated, cachedRawArtworkFor(updated))
+                updateAllWidgets(appContext, updated)
             }
             ACTION_WIDGET_NEXT -> {
                 if (!playerManager.state.value.isUserLoggedIn) {
@@ -127,7 +125,7 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 if (updated.isPlaying || updated.isBuffering) {
                     PianobarPlaybackService.start(appContext)
                 }
-                updateAllWidgets(appContext, updated, cachedRawArtworkFor(updated))
+                updateAllWidgets(appContext, updated)
             }
         }
     }
@@ -159,59 +157,83 @@ class PianobarWidgetProvider : AppWidgetProvider() {
         val themeId: String
     )
 
+    private data class CachedThemedArtwork(
+        val url: String,
+        val hasRawArtwork: Boolean,
+        val themeId: String,
+        val bitmap: Bitmap
+    )
+
+    private data class FailedArtworkFetch(
+        val url: String,
+        val attempts: Int,
+        val lastFailureMs: Long
+    )
+
     companion object {
         private const val TAG = "PianobarWidget"
         private const val WIDGET_ART_PX = 160
+        private const val MAX_RAW_CACHE_ENTRIES = 6
+        private const val MAX_FETCH_ATTEMPTS_PER_BURST = 3
+        private const val MAX_COOLDOWN_RETRIES = 5
+        private const val RETRY_COOLDOWN_MS = 6_000L
 
         const val ACTION_WIDGET_TOGGLE = "com.aistudio.pianobar.kxuvzq.widget.ACTION_TOGGLE"
         const val ACTION_WIDGET_NEXT = "com.aistudio.pianobar.kxuvzq.widget.ACTION_NEXT"
         const val ACTION_WIDGET_STOP = "com.aistudio.pianobar.kxuvzq.widget.ACTION_STOP"
 
         private val widgetScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        private val cacheLock = Any()
+        private val pushLock = Any()
 
-        @Volatile
         private var lastRenderKey: WidgetRenderKey? = null
-
-        @Volatile
-        private var cachedRawArtworkUrl: String? = null
-
-        @Volatile
-        private var cachedRawArtwork: Bitmap? = null
-
-        @Volatile
-        private var cachedThemedKey: Pair<String?, String>? = null
-
-        @Volatile
-        private var cachedThemedBitmap: Bitmap? = null
-
-        @Volatile
-        private var inFlightArtworkUrl: String? = null
-
-        private fun cachedRawArtworkFor(state: PlayerState): Bitmap? {
-            val url = state.currentTrack?.artworkUrl
-            return if (!url.isNullOrBlank() && url == cachedRawArtworkUrl) {
-                cachedRawArtwork?.takeIf { !it.isRecycled }
-            } else {
-                null
+        private val rawArtworkCache = object : LinkedHashMap<String, Bitmap>(MAX_RAW_CACHE_ENTRIES + 1, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
+                return size > MAX_RAW_CACHE_ENTRIES
             }
         }
+        private var cachedThemedArtwork: CachedThemedArtwork? = null
+        private var inFlightArtworkUrl: String? = null
+        private var failedArtworkFetch: FailedArtworkFetch? = null
+        private var latestRenderGeneration: Long = 0L
 
-        private fun resolveThemedBitmap(
+        private fun cachedRawArtworkForLocked(url: String?): Bitmap? {
+            if (url.isNullOrBlank()) return null
+            val bitmap = rawArtworkCache[url] ?: return null
+            if (bitmap.isRecycled) {
+                rawArtworkCache.remove(url)
+                return null
+            }
+            return bitmap
+        }
+
+        private fun shouldRetryFailedFetchLocked(url: String): Boolean {
+            if (url.isBlank() || inFlightArtworkUrl == url) return false
+            val failed = failedArtworkFetch ?: return true
+            if (failed.url != url) return true
+            if (failed.attempts >= MAX_COOLDOWN_RETRIES) return false
+            return (System.currentTimeMillis() - failed.lastFailureMs) >= RETRY_COOLDOWN_MS
+        }
+
+        private fun resolveThemedBitmapLocked(
             context: Context,
             state: PlayerState,
             rawArtwork: Bitmap?
         ): Bitmap {
             val palette = PianobarThemes.fromId(state.themeId)
             val url = state.currentTrack?.artworkUrl.orEmpty()
-            if (rawArtwork != null && !rawArtwork.isRecycled && url.isNotBlank()) {
-                cachedRawArtworkUrl = url
-                cachedRawArtwork = rawArtwork
-            }
-            val effectiveRaw = rawArtwork?.takeIf { !it.isRecycled } ?: cachedRawArtworkFor(state)
-            val cacheKey = (if (effectiveRaw != null) url else "") to palette.id
-            val existing = cachedThemedBitmap
-            if (cachedThemedKey == cacheKey && existing != null && !existing.isRecycled) {
-                return existing
+            val effectiveRaw = rawArtwork?.takeIf { !it.isRecycled && url.isNotBlank() }
+                ?: cachedRawArtworkForLocked(url)
+            val hasRaw = effectiveRaw != null
+            val keyUrl = if (hasRaw) url else ""
+            val existing = cachedThemedArtwork
+            if (existing != null &&
+                existing.url == keyUrl &&
+                existing.hasRawArtwork == hasRaw &&
+                existing.themeId == palette.id &&
+                !existing.bitmap.isRecycled
+            ) {
+                return existing.bitmap
             }
             val rendered = PianobarArtworkRenderer.renderThemedArtwork(
                 context = context,
@@ -220,12 +242,17 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 targetPx = WIDGET_ART_PX,
                 cornerRadiusRatio = 0.16f
             )
-            cachedThemedKey = cacheKey
-            cachedThemedBitmap = rendered
+            cachedThemedArtwork = CachedThemedArtwork(
+                url = keyUrl,
+                hasRawArtwork = hasRaw,
+                themeId = palette.id,
+                bitmap = rendered
+            )
             return rendered
         }
 
         fun updateIfStateChanged(context: Context, state: PlayerState) {
+            val appContext = context.applicationContext
             val key = WidgetRenderKey(
                 trackId = state.currentTrack?.id,
                 title = state.currentTrack?.title,
@@ -239,17 +266,57 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 isUserLoggedIn = state.isUserLoggedIn,
                 themeId = state.themeId
             )
-            if (key == lastRenderKey) return
-            lastRenderKey = key
-            updateAllWidgets(context, state, cachedRawArtworkFor(state))
+            val trackUrl = state.currentTrack?.artworkUrl.orEmpty()
+            val shouldUpdateWidget: Boolean
+            val shouldRetryArtworkOnly: Boolean
+            synchronized(cacheLock) {
+                if (key != lastRenderKey) {
+                    lastRenderKey = key
+                    shouldUpdateWidget = true
+                    shouldRetryArtworkOnly = false
+                } else {
+                    shouldUpdateWidget = false
+                    shouldRetryArtworkOnly = trackUrl.isNotBlank() &&
+                        cachedRawArtworkForLocked(trackUrl) == null &&
+                        shouldRetryFailedFetchLocked(trackUrl)
+                }
+            }
+            if (shouldUpdateWidget) {
+                updateAllWidgets(appContext, state)
+            } else if (shouldRetryArtworkOnly) {
+                ensureArtworkFetchStarted(appContext, state)
+            }
         }
 
         fun updateAllWidgets(
             context: Context,
             state: PlayerState,
-            artworkBitmap: Bitmap? = null
+            artworkBitmap: Bitmap? = null,
+            expectedArtworkUrl: String? = state.currentTrack?.artworkUrl
         ) {
             val appContext = context.applicationContext
+            val trackArtworkUrl = state.currentTrack?.artworkUrl.orEmpty()
+            val validSuppliedBitmap = artworkBitmap?.takeIf {
+                !it.isRecycled &&
+                    trackArtworkUrl.isNotBlank() &&
+                    expectedArtworkUrl == trackArtworkUrl
+            }
+            if (artworkBitmap != null && validSuppliedBitmap == null) {
+                Log.d(
+                    TAG,
+                    "Ignoring stale widget artwork callback (expected=$expectedArtworkUrl, active=$trackArtworkUrl)"
+                )
+            }
+
+            if (validSuppliedBitmap != null) {
+                synchronized(cacheLock) {
+                    rawArtworkCache[trackArtworkUrl] = validSuppliedBitmap
+                    if (failedArtworkFetch?.url == trackArtworkUrl) {
+                        failedArtworkFetch = null
+                    }
+                }
+            }
+
             val appWidgetManager = try {
                 AppWidgetManager.getInstance(appContext)
             } catch (e: Exception) {
@@ -265,51 +332,145 @@ class PianobarWidgetProvider : AppWidgetProvider() {
             }
             if (appWidgetIds.isEmpty()) return
 
-            val trackArtworkUrl = state.currentTrack?.artworkUrl.orEmpty()
-            val rawArt = artworkBitmap?.takeIf { !it.isRecycled } ?: cachedRawArtworkFor(state)
-            val themedArt = resolveThemedBitmap(appContext, state, rawArt)
-
-            updateWidgetsForIds(
-                context = appContext,
+            pushWidgetsForIds(
+                appContext = appContext,
                 appWidgetManager = appWidgetManager,
                 appWidgetIds = appWidgetIds,
-                state = state,
-                themedArtwork = themedArt
+                state = state
             )
+        }
 
-            // If we don't yet have cached raw artwork for the active track URL, fetch asynchronously
-            if (rawArt == null && trackArtworkUrl.isNotBlank() && inFlightArtworkUrl != trackArtworkUrl) {
-                inFlightArtworkUrl = trackArtworkUrl
-                widgetScope.launch {
-                    try {
-                        val loader = ImageLoader(appContext)
-                        val request = ImageRequest.Builder(appContext)
-                            .data(trackArtworkUrl)
-                            .allowHardware(false)
-                            .size(WIDGET_ART_PX, WIDGET_ART_PX)
-                            .build()
-                        val result = loader.execute(request)
-                        val loaded = (result as? SuccessResult)?.drawable as? BitmapDrawable
-                        val bmp = loaded?.bitmap
-                        if (bmp != null) {
-                            cachedRawArtworkUrl = trackArtworkUrl
-                            cachedRawArtwork = bmp
-                            val latestState = PianobarPlayerManager.getInstance().state.value
-                            if (latestState.currentTrack?.artworkUrl == trackArtworkUrl) {
-                                val updatedThemed = resolveThemedBitmap(appContext, latestState, bmp)
-                                updateWidgetsForIds(
-                                    context = appContext,
-                                    appWidgetManager = appWidgetManager,
-                                    appWidgetIds = appWidgetManager.getAppWidgetIds(componentName),
-                                    state = latestState,
-                                    themedArtwork = updatedThemed
-                                )
+        private fun pushWidgetsForIds(
+            appContext: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetIds: IntArray,
+            state: PlayerState
+        ) {
+            if (appWidgetIds.isEmpty()) return
+            val trackArtworkUrl = state.currentTrack?.artworkUrl.orEmpty()
+            val renderGen: Long
+            val rawArt: Bitmap?
+            val themedArt: Bitmap
+
+            synchronized(cacheLock) {
+                latestRenderGeneration += 1L
+                renderGen = latestRenderGeneration
+                rawArt = cachedRawArtworkForLocked(trackArtworkUrl)
+                themedArt = resolveThemedBitmapLocked(appContext, state, rawArt)
+            }
+
+            // Never hold cacheLock while acquiring pushLock or performing Binder IPC.
+            synchronized(pushLock) {
+                val isLatest = synchronized(cacheLock) { renderGen == latestRenderGeneration }
+                if (isLatest) {
+                    updateWidgetsForIds(
+                        context = appContext,
+                        appWidgetManager = appWidgetManager,
+                        appWidgetIds = appWidgetIds,
+                        state = state,
+                        themedArtwork = themedArt
+                    )
+                }
+            }
+
+            if (rawArt == null && trackArtworkUrl.isNotBlank()) {
+                ensureArtworkFetchStarted(appContext, state)
+            }
+        }
+
+        private fun ensureArtworkFetchStarted(appContext: Context, state: PlayerState) {
+            val targetUrl = state.currentTrack?.artworkUrl.orEmpty()
+            if (targetUrl.isBlank()) return
+
+            synchronized(cacheLock) {
+                if (cachedRawArtworkForLocked(targetUrl) != null) return
+                if (!shouldRetryFailedFetchLocked(targetUrl)) return
+                inFlightArtworkUrl = targetUrl
+            }
+
+            widgetScope.launch {
+                try {
+                    val loader = Coil.imageLoader(appContext)
+                    var fetchedBitmap: Bitmap? = null
+                    val backoffMs = longArrayOf(0L, 450L, 1_350L)
+
+                    for (attempt in 0 until MAX_FETCH_ATTEMPTS_PER_BURST) {
+                        ensureActive()
+                        if (PianobarPlayerManager.getInstance().state.value.currentTrack?.artworkUrl != targetUrl) {
+                            return@launch
+                        }
+                        if (attempt > 0) {
+                            delay(backoffMs[attempt])
+                            ensureActive()
+                            if (PianobarPlayerManager.getInstance().state.value.currentTrack?.artworkUrl != targetUrl) {
+                                return@launch
                             }
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Widget artwork fetch error: ${e.message}")
-                    } finally {
-                        if (inFlightArtworkUrl == trackArtworkUrl) {
+
+                        val cachedNow = synchronized(cacheLock) { cachedRawArtworkForLocked(targetUrl) }
+                        if (cachedNow != null) {
+                            fetchedBitmap = cachedNow
+                            break
+                        }
+
+                        try {
+                            val request = ImageRequest.Builder(appContext)
+                                .data(targetUrl)
+                                .allowHardware(false)
+                                .size(WIDGET_ART_PX, WIDGET_ART_PX)
+                                .build()
+                            val result = loader.execute(request)
+                            val loaded = (result as? SuccessResult)?.drawable as? BitmapDrawable
+                            val bmp = loaded?.bitmap?.takeIf { !it.isRecycled }
+                            if (bmp != null) {
+                                fetchedBitmap = bmp
+                                break
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Widget artwork fetch attempt ${attempt + 1} failed: ${e.message}")
+                        }
+                    }
+
+                    val finalBitmap = fetchedBitmap
+                    if (finalBitmap != null) {
+                        synchronized(cacheLock) {
+                            rawArtworkCache[targetUrl] = finalBitmap
+                            if (failedArtworkFetch?.url == targetUrl) {
+                                failedArtworkFetch = null
+                            }
+                            if (inFlightArtworkUrl == targetUrl) {
+                                inFlightArtworkUrl = null
+                            }
+                        }
+                        val latestState = PianobarPlayerManager.getInstance().state.value
+                        if (latestState.currentTrack?.artworkUrl == targetUrl) {
+                            updateAllWidgets(
+                                context = appContext,
+                                state = latestState,
+                                artworkBitmap = finalBitmap,
+                                expectedArtworkUrl = targetUrl
+                            )
+                        }
+                    } else {
+                        synchronized(cacheLock) {
+                            val prevAttempts = if (failedArtworkFetch?.url == targetUrl) {
+                                failedArtworkFetch?.attempts ?: 0
+                            } else {
+                                0
+                            }
+                            failedArtworkFetch = FailedArtworkFetch(
+                                url = targetUrl,
+                                attempts = prevAttempts + 1,
+                                lastFailureMs = System.currentTimeMillis()
+                            )
+                            if (inFlightArtworkUrl == targetUrl) {
+                                inFlightArtworkUrl = null
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(cacheLock) {
+                        if (inFlightArtworkUrl == targetUrl) {
                             inFlightArtworkUrl = null
                         }
                     }
@@ -497,6 +658,32 @@ class PianobarWidgetProvider : AppWidgetProvider() {
                 targetPx = targetPx,
                 cornerRadiusRatio = cornerRadiusRatio
             )
+        }
+
+        @VisibleForTesting
+        internal fun clearArtworkCacheForTesting() {
+            synchronized(cacheLock) {
+                rawArtworkCache.clear()
+                cachedThemedArtwork = null
+                lastRenderKey = null
+                inFlightArtworkUrl = null
+                failedArtworkFetch = null
+                latestRenderGeneration = 0L
+            }
+        }
+
+        @VisibleForTesting
+        internal fun getCachedRawArtworkForTesting(url: String): Bitmap? {
+            return synchronized(cacheLock) {
+                cachedRawArtworkForLocked(url)
+            }
+        }
+
+        @VisibleForTesting
+        internal fun getLastRenderedArtworkStateForTesting(): Pair<String, Boolean>? {
+            return synchronized(cacheLock) {
+                cachedThemedArtwork?.let { it.url to it.hasRawArtwork }
+            }
         }
     }
 }
