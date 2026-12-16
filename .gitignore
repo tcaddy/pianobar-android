@@ -17,5 +17,7 @@ local.properties
 .env
 debug.keystore
 ci-release.keystore
+*.jks
+*.b64
 *.apk
 lint-report/

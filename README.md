@@ -8,6 +8,12 @@ It is designed as a **minimal, privacy-respecting personal app**: no ads, no ana
 
 ---
 
+## Download
+
+Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-android/releases/latest).
+
+---
+
 ## Features
 
 - **Direct Pandora Tuner Integration**:
@@ -80,3 +86,23 @@ gradle :app:assembleDebug
 # Assemble release APK
 gradle :app:assembleRelease
 ```
+
+---
+
+## Publishing a Release
+
+Get the version number from `app/build.gradle.kts`, in `defaultConfig`:
+
+```kotlin
+versionCode = 42
+versionName = "42.0"
+```
+
+Use `versionName` for the tag, with a `v` in front. `versionCode` is a separate whole number for Google Play and is not part of the tag name. When you bump the version, update both values in that file and push a matching tag:
+
+```bash
+git tag v42.0
+git push origin v42.0
+```
+
+Pushing a `v*` tag runs the release job in CI. It signs and attaches the release APK to a GitHub Release. See [KEYSTORE.md](KEYSTORE.md) for the signing key secrets.
