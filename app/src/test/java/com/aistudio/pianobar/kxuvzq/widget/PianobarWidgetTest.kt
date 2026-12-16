@@ -7,16 +7,20 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.os.Bundle
+import android.os.Looper
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import coil.Coil
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarArtworkRenderer
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarThemes
 import org.junit.After
@@ -32,19 +36,37 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PianobarWidgetTest {
 
+    private var server: HttpServer? = null
+
     @Before
     fun setUp() {
         PianobarWidgetProvider.clearArtworkCacheForTesting()
+        Coil.reset()
     }
 
     @After
     fun tearDown() {
         PianobarWidgetProvider.clearArtworkCacheForTesting()
+        server?.stop(0)
+        server = null
+        Coil.reset()
+    }
+
+    private fun createPngBytes(color: Int): ByteArray {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(color)
+        }
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
     }
 
     @Test
@@ -434,6 +456,148 @@ class PianobarWidgetTest {
         provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_STOP))
         assertFalse(manager.state.value.isPlaying)
         assertFalse(manager.state.value.isBuffering)
+
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState() }
+    }
+
+    @Test
+    fun widgetArtworkFetch_loadsRemoteArtworkAndRendersIt() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val png = createPngBytes(Color.RED)
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        httpServer.createContext("/widget-art.png") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "image/png")
+            exchange.sendResponseHeaders(200, png.size.toLong())
+            exchange.responseBody.use { it.write(png) }
+        }
+        httpServer.start()
+        server = httpServer
+        val artworkUrl = "http://127.0.0.1:${httpServer.address.port}/widget-art.png"
+        val shadowWidgetManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+        val widgetId = shadowWidgetManager.createWidget(
+            PianobarWidgetProvider::class.java,
+            R.layout.widget_pianobar
+        )
+        val manager = PianobarPlayerManager.getInstance()
+        val station = Station(id = "s-art", name = "Art Radio", description = "", genre = "Electronic")
+        val track = Track(
+            id = "t-art",
+            title = "Art Song",
+            artist = "Art Artist",
+            album = "Art Album",
+            artworkUrl = artworkUrl,
+            streamUrl = "",
+            stationId = "s-art"
+        )
+        val state = PlayerState(
+            currentStation = station,
+            currentTrack = track,
+            isPlaying = true,
+            isUserLoggedIn = true
+        )
+        manager.logoutAccount()
+        manager.setStateForTesting { state }
+
+        PianobarWidgetProvider.updateAllWidgets(context, state)
+
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            (PianobarWidgetProvider.getCachedRawArtworkForTesting(artworkUrl) == null ||
+                PianobarWidgetProvider.getLastRenderedArtworkStateForTesting() != (artworkUrl to true)) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(30)
+        }
+
+        assertNotNull(
+            "Widget should fetch artwork through Coil",
+            PianobarWidgetProvider.getCachedRawArtworkForTesting(artworkUrl)
+        )
+        assertEquals(artworkUrl to true, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+        assertNotNull(shadowWidgetManager.getViewFor(widgetId))
+
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState() }
+    }
+
+    @Test
+    fun widgetArtworkFetch_failureKeepsPlaceholderAndCachesNoArtwork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        httpServer.createContext("/missing.png") { exchange ->
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        httpServer.start()
+        server = httpServer
+        val artworkUrl = "http://127.0.0.1:${httpServer.address.port}/missing.png"
+        Shadows.shadowOf(AppWidgetManager.getInstance(context)).createWidget(
+            PianobarWidgetProvider::class.java,
+            R.layout.widget_pianobar
+        )
+        val manager = PianobarPlayerManager.getInstance()
+        val station = Station(id = "s-art", name = "Art Radio", description = "", genre = "Electronic")
+        val track = Track(
+            id = "t-art",
+            title = "Art Song",
+            artist = "Art Artist",
+            album = "Art Album",
+            artworkUrl = artworkUrl,
+            streamUrl = "",
+            stationId = "s-art"
+        )
+        val state = PlayerState(
+            currentStation = station,
+            currentTrack = track,
+            isPlaying = true,
+            isUserLoggedIn = true
+        )
+        manager.logoutAccount()
+        manager.setStateForTesting { state }
+
+        PianobarWidgetProvider.updateAllWidgets(context, state)
+        // Three failed attempts with 0ms, 450ms and 1350ms backoff.
+        Thread.sleep(4_000L)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(PianobarWidgetProvider.getCachedRawArtworkForTesting(artworkUrl))
+        assertEquals("" to false, PianobarWidgetProvider.getLastRenderedArtworkStateForTesting())
+
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState() }
+    }
+
+    @Test
+    fun providerLifecycleAndUpdateIfStateChanged_renderWidget() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowWidgetManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+        val widgetId = shadowWidgetManager.createWidget(
+            PianobarWidgetProvider::class.java,
+            R.layout.widget_pianobar
+        )
+        val manager = PianobarPlayerManager.getInstance()
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState(isPlaying = false, isUserLoggedIn = false) }
+
+        val provider = PianobarWidgetProvider()
+        provider.onReceive(context, Intent())
+        provider.onReceive(context, Intent("com.example.UNKNOWN"))
+        provider.onEnabled(context)
+        provider.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(widgetId))
+        provider.onAppWidgetOptionsChanged(
+            context,
+            AppWidgetManager.getInstance(context),
+            widgetId,
+            Bundle.EMPTY
+        )
+        val idleState = manager.state.value
+        PianobarWidgetProvider.updateIfStateChanged(context, idleState)
+        PianobarWidgetProvider.updateIfStateChanged(context, idleState)
+
+        provider.onReceive(context, Intent(PianobarWidgetProvider.ACTION_WIDGET_STOP))
+        assertNotNull(shadowWidgetManager.getViewFor(widgetId))
 
         manager.logoutAccount()
         manager.setStateForTesting { PlayerState() }

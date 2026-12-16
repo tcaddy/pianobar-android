@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
@@ -252,5 +253,20 @@ class AiSlopThemeTest {
             composeTestRule.onNodeWithTag("tired_button").performScrollTo().assertIsDisplayed()
             composeTestRule.onNodeWithTag("bookmark_button").performScrollTo().assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun aiSlopStatusBanner_rendersBufferingAndIdleStates() {
+        composeTestRule.setContent {
+            MyApplicationTheme(themeId = "ai-slop") {
+                Column {
+                    AiSlopStatusBanner(isPlaying = false, isBuffering = true)
+                    AiSlopStatusBanner(isPlaying = false, isBuffering = false)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("QUANTUM GENOME SYNCING...").assertIsDisplayed()
+        composeTestRule.onNodeWithText("NEURAL STANDBY · READY TO SHIP").assertIsDisplayed()
     }
 }

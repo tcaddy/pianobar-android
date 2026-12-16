@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -101,6 +102,21 @@ class PianobarPlaybackServiceTest {
         audioBitrate = "AAC 192k"
     )
 
+    private fun mediaSessionCallback(service: PianobarPlaybackService): MediaSession.Callback {
+        val sessionField = PianobarPlaybackService::class.java.getDeclaredField("mediaSession")
+        sessionField.isAccessible = true
+        val session = sessionField.get(service) as MediaSession
+        val handlerField = MediaSession::class.java.getDeclaredField("mCallback").apply {
+            isAccessible = true
+        }
+        val handler = handlerField.get(session) ?: error("MediaSession callback handler not found")
+        val callbackField = handler.javaClass.declaredFields.firstOrNull {
+            MediaSession.Callback::class.java.isAssignableFrom(it.type)
+        } ?: error("MediaSession callback field not found")
+        callbackField.isAccessible = true
+        return callbackField.get(handler) as MediaSession.Callback
+    }
+
     private fun createPngBytes(color: Int): ByteArray {
         val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
             eraseColor(color)
@@ -169,7 +185,11 @@ class PianobarPlaybackServiceTest {
         }
         assertNotNull("Becoming-noisy receiver must be registered during playback", noisyWrapper)
 
-        noisyWrapper!!.broadcastReceiver.onReceive(service, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        noisyWrapper!!.broadcastReceiver.onReceive(service, Intent("other.action"))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(playerManager.state.value.isPlaying)
+
+        noisyWrapper.broadcastReceiver.onReceive(service, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse("Playback must pause on ACTION_AUDIO_BECOMING_NOISY", playerManager.state.value.isPlaying)
@@ -272,5 +292,90 @@ class PianobarPlaybackServiceTest {
         assertEquals("Song Two", meta2?.getString(MediaMetadata.METADATA_KEY_TITLE))
         assertEquals("Artist Two", meta2?.getString(MediaMetadata.METADATA_KEY_ARTIST))
         assertEquals(PlaybackState.STATE_BUFFERING, service.getMediaPlaybackStateForTesting()?.state)
+    }
+
+    @Test
+    fun startCommandAndMediaSessionCallbacks_dispatchPlaybackControls() {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.mode = AudioManager.MODE_NORMAL
+        Shadows.shadowOf(am).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val station = sampleStation()
+        val t1 = sampleTrack("cmd-1", "Song One", "Artist One")
+        val t2 = sampleTrack("cmd-2", "Song Two", "Artist Two")
+        val t3 = sampleTrack("cmd-3", "Song Three", "Artist Three")
+        val t4 = sampleTrack("cmd-4", "Song Four", "Artist Four")
+        val t5 = sampleTrack("cmd-5", "Song Five", "Artist Five")
+        val t6 = sampleTrack("cmd-6", "Song Six", "Artist Six")
+
+        playerManager.setStateForTesting {
+            PlayerState(
+                currentStation = station,
+                currentTrack = t1,
+                isPlaying = true,
+                isUserLoggedIn = true
+            )
+        }
+        // Keep more than two queued tracks so skipNext does not start a real Pandora fetch.
+        playerManager.enqueueTracksForTesting(station.id, listOf(t2, t3, t4, t5, t6))
+
+        val service = startService()
+        service.onStartCommand(
+            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_PAUSE),
+            0,
+            0
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(playerManager.state.value.isPlaying)
+
+        service.onStartCommand(
+            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_PLAY),
+            0,
+            0
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(playerManager.state.value.isPlaying || playerManager.state.value.isBuffering)
+
+        service.onStartCommand(
+            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_TOGGLE),
+            0,
+            0
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        service.onStartCommand(
+            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_NEXT),
+            0,
+            0
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("cmd-2", playerManager.state.value.currentTrack?.id)
+
+        val callback = mediaSessionCallback(service)
+        callback.onPlay()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(playerManager.state.value.isPlaying || playerManager.state.value.isBuffering)
+
+        callback.onPause()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(playerManager.state.value.isPlaying)
+
+        callback.onSkipToNext()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(playerManager.state.value.currentTrack)
+
+        callback.onSeekTo(42_000L)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        service.onStartCommand(
+            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_STOP),
+            0,
+            0
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(playerManager.state.value.isPlaying)
+
+        callback.onStop()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(playerManager.state.value.isPlaying)
     }
 }

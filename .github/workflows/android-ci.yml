@@ -78,12 +78,25 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: Generate unit test coverage report
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:createDebugUnitTestCoverageReport --stacktrace
+
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-report
+          path: app/build/reports/coverage/test/debug/
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
