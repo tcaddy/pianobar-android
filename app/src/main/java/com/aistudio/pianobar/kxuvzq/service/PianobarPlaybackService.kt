@@ -56,6 +56,8 @@ class PianobarPlaybackService : Service() {
     private var lastFailedArtworkAtMs: Long = 0L
     private var artworkRetryCount: Int = 0
     private var isNoisyReceiverRegistered = false
+    private var lastMetadataForTesting: MediaMetadata? = null
+    private var lastPlaybackStateForTesting: PlaybackState? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -347,7 +349,9 @@ class PianobarPlaybackService : Service() {
             .putBitmap(MediaMetadata.METADATA_KEY_ART, themedBitmap)
             .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, themedBitmap)
 
-        mediaSession?.setMetadata(metadataBuilder.build())
+        val builtMetadata = metadataBuilder.build()
+        lastMetadataForTesting = builtMetadata
+        mediaSession?.setMetadata(builtMetadata)
     }
 
     private fun updateMediaSessionPlaybackState(state: PlayerState) {
@@ -369,6 +373,7 @@ class PianobarPlaybackService : Service() {
             )
             .setState(playbackStateVal, state.currentPositionMs, playbackSpeed)
             .build()
+        lastPlaybackStateForTesting = pbState
         mediaSession?.setPlaybackState(pbState)
     }
 
@@ -558,4 +563,16 @@ class PianobarPlaybackService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getMediaMetadataForTesting(): MediaMetadata? =
+        mediaSession?.controller?.metadata ?: lastMetadataForTesting
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getMediaPlaybackStateForTesting(): PlaybackState? =
+        mediaSession?.controller?.playbackState ?: lastPlaybackStateForTesting
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getArtworkSnapshotForTesting(): Triple<String?, Bitmap?, Bitmap?> =
+        Triple(currentArtworkUrl, rawArtworkBitmap, currentArtworkBitmap)
 }

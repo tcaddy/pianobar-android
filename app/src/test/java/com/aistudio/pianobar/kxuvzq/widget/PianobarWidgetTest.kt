@@ -383,4 +383,59 @@ class PianobarWidgetTest {
         assertEquals("Track C", viewC.findViewById<TextView>(R.id.widget_title).text.toString())
         assertTrue(artC.sameAs(expectedPlaceholder))
     }
+
+    @Test
+    fun onReceive_whenLoggedOut_opensMainActivityInsteadOfPlaying() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val manager = com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager.getInstance()
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState(isUserLoggedIn = false, isPlaying = false) }
+
+        val provider = PianobarWidgetProvider()
+        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_TOGGLE))
+        val launchedToggle = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull("Logged-out toggle tap should launch MainActivity", launchedToggle)
+        assertEquals(com.aistudio.pianobar.kxuvzq.MainActivity::class.java.name, launchedToggle.component?.className)
+
+        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_NEXT))
+        val launchedNext = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull("Logged-out next tap should launch MainActivity", launchedNext)
+        assertEquals(com.aistudio.pianobar.kxuvzq.MainActivity::class.java.name, launchedNext.component?.className)
+
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState() }
+    }
+
+    @Test
+    fun onReceive_whenLoggedIn_dispatchesToggleNextAndStop() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        am.mode = android.media.AudioManager.MODE_NORMAL
+        Shadows.shadowOf(am).setNextFocusRequestResponse(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+        val manager = com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager.getInstance()
+        val station = Station(id = "st-w", name = "Widget Radio", description = "", genre = "Jazz")
+        val t1 = Track(id = "tw-1", title = "Widget Song 1", artist = "A1", album = "Al1", artworkUrl = "", streamUrl = "https://audio.example.com/1.aac", stationId = "st-w")
+        val t2 = Track(id = "tw-2", title = "Widget Song 2", artist = "A2", album = "Al2", artworkUrl = "", streamUrl = "https://audio.example.com/2.aac", stationId = "st-w")
+        manager.logoutAccount()
+        manager.setStateForTesting {
+            PlayerState(isUserLoggedIn = true, currentStation = station, currentTrack = t1, isPlaying = false, isBuffering = false)
+        }
+        manager.enqueueTracksForTesting("st-w", listOf(t2))
+
+        val provider = PianobarWidgetProvider()
+
+        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_TOGGLE))
+        assertTrue("Logged-in toggle should initiate playback/buffering", manager.state.value.isBuffering || manager.state.value.isPlaying)
+
+        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_NEXT))
+        assertEquals("tw-2", manager.state.value.currentTrack?.id)
+
+        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_STOP))
+        assertFalse(manager.state.value.isPlaying)
+        assertFalse(manager.state.value.isBuffering)
+
+        manager.logoutAccount()
+        manager.setStateForTesting { PlayerState() }
+    }
 }

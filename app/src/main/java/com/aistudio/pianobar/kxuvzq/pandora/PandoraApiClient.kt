@@ -57,11 +57,17 @@ class PandoraApiClient(
     private var lastUsername: String? = null
     private var lastPassword: String? = null
 
-    fun resetNetworkConnections() {
+    fun resetNetworkConnections(cancelInFlight: Boolean = false) {
         try {
             httpClient.connectionPool.evictAll()
-            httpClient.dispatcher.cancelAll()
-            Log.i("PandoraApiClient", "Evicted all cached HTTP connections and canceled pending calls.")
+            if (cancelInFlight) {
+                httpClient.dispatcher.cancelAll()
+            }
+            Log.i(
+                "PandoraApiClient",
+                if (cancelInFlight) "Evicted pooled HTTP connections and canceled in-flight calls."
+                else "Evicted idle pooled HTTP connections."
+            )
         } catch (e: Exception) {
             Log.w("PandoraApiClient", "Error evicting connections: ${e.message}")
         }
@@ -75,7 +81,7 @@ class PandoraApiClient(
         timeOffsetSec = 0L
         lastUsername = null
         lastPassword = null
-        resetNetworkConnections()
+        resetNetworkConnections(cancelInFlight = true)
     }
 
     suspend fun reauthenticateIfNeeded(): Boolean = withContext(Dispatchers.IO) {

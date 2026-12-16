@@ -1,8 +1,6 @@
 package com.aistudio.pianobar.kxuvzq.player
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.PowerManager
 import android.util.Log
 import com.aistudio.pianobar.kxuvzq.data.StationRepository
@@ -12,6 +10,7 @@ import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.PlaylistCachePolicy
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,22 +25,30 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import androidx.core.net.toUri
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class PianobarPlayerManager internal constructor(
     private val pandoraApiClient: com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient =
-        com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient()
+        com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient(),
+    private val engineFactory: () -> PlaybackEngine = { AndroidPlaybackEngine() },
+    private val stallTimeoutMs: Long = STREAM_TIMEOUT_MS,
+    private val endOfTrackStallMs: Long = END_OF_TRACK_STALL_MS,
+    private val pollIntervalMs: Long = PROGRESS_POLL_INTERVAL_MS,
+    private val recoveryDelaysMs: LongArray = DEFAULT_RECOVERY_DELAYS_MS,
+    private val errorRetryDelayMs: Long = ERROR_RETRY_DELAY_MS,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main
 ) {
 
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
-    private var mediaPlayer: MediaPlayer? = null
+    private val scope = CoroutineScope(mainDispatcher + Job())
+    private var playbackEngine: PlaybackEngine? = null
     private var progressJob: Job? = null
     private var streamWatchdogJob: Job? = null
     private var bufferingWatchdogJob: Job? = null
     private var networkRecoveryJob: Job? = null
+    private var recoveryJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var appContext: Context? = null
     private var preferences: com.aistudio.pianobar.kxuvzq.data.PianobarPreferences? = null
@@ -58,11 +65,13 @@ class PianobarPlayerManager internal constructor(
     private var playlistFetchJob: Job? = null
     private var activeFetchStationId: String? = null
     private var pendingAutoPlayForStationId: String? = null
+    private var activePlaylistFetchToken: Long = 0L
 
     // Network failure & expired playlist detection state
     private var currentPlaybackAttemptId: Long = 0L
     private var consecutivePlaybackFailures: Int = 0
     private var hasTriedFreshPlaylistInFailureStreak: Boolean = false
+    private var autoRecoveryRoundsUsed: Int = 0
     @Volatile
     private var networkInvalidatedPlaylist: Boolean = false
     @Volatile
@@ -102,7 +111,7 @@ class PianobarPlayerManager internal constructor(
                         _state.value.isPlaying ||
                             _state.value.isBuffering ||
                             try {
-                                mediaPlayer?.isPlaying == true
+                                playbackEngine?.isPlaying == true
                             } catch (_: Exception) {
                                 false
                             }
@@ -174,9 +183,12 @@ class PianobarPlayerManager internal constructor(
                                 (waitingForNetworkRecovery || _state.value.isBuffering) &&
                                 (audioFocusCoordinator?.isCallOrCommunicationActive() != true)
                             if (shouldAutoRecover) {
+                                recoveryJob?.cancel()
+                                recoveryJob = null
                                 waitingForNetworkRecovery = false
                                 consecutivePlaybackFailures = 0
                                 hasTriedFreshPlaylistInFailureStreak = false
+                                autoRecoveryRoundsUsed = 0
                                 val station = _state.value.currentStation ?: _stations.value.firstOrNull()
                                 if (station != null) {
                                     stopPlayback()
@@ -239,7 +251,8 @@ class PianobarPlayerManager internal constructor(
         }
 
         var removedAny = false
-        while (queue.isNotEmpty() && PlaylistCachePolicy.isTrackExpired(queue.first())) {
+        val nowMs = clockMs()
+        while (queue.isNotEmpty() && PlaylistCachePolicy.isTrackExpired(queue.first(), nowMs = nowMs)) {
             queue.removeFirst()
             removedAny = true
         }
@@ -248,10 +261,13 @@ class PianobarPlayerManager internal constructor(
 
     fun selectStation(station: Station, autoPlay: Boolean = true) {
         addLog("[s]", "Selected station: \"${station.name}\" (${station.genre})", LogType.COMMAND)
+        recoveryJob?.cancel()
+        recoveryJob = null
         stopPlayback()
         pausedByUserOrInterruption = !autoPlay
         consecutivePlaybackFailures = 0
         hasTriedFreshPlaylistInFailureStreak = false
+        autoRecoveryRoundsUsed = 0
         waitingForNetworkRecovery = false
         preferences?.lastStationId = station.id
 
@@ -316,6 +332,7 @@ class PianobarPlayerManager internal constructor(
             isFetchingPlaylist = false
         }
 
+        val fetchToken = ++activePlaylistFetchToken
         isFetchingPlaylist = true
         activeFetchStationId = station.id
         pendingAutoPlayForStationId = if (autoPlay) station.id else null
@@ -384,12 +401,17 @@ class PianobarPlayerManager internal constructor(
                     _state.update { it.copy(isBuffering = false, isPlaying = false) }
                     notifyState()
                     releaseTransitionWakeLock()
+                    if (shouldRetryLater) {
+                        scheduleAutomaticRecovery(station)
+                    }
                 }
             } finally {
-                isFetchingPlaylist = false
-                if (activeFetchStationId == station.id) {
-                    activeFetchStationId = null
-                    pendingAutoPlayForStationId = null
+                if (activePlaylistFetchToken == fetchToken) {
+                    isFetchingPlaylist = false
+                    if (activeFetchStationId == station.id) {
+                        activeFetchStationId = null
+                        pendingAutoPlayForStationId = null
+                    }
                 }
             }
         }
@@ -398,6 +420,7 @@ class PianobarPlayerManager internal constructor(
     private fun checkAndReplenishPlaylist(stationId: String) {
         val queue = stationPlaylistQueues[stationId] ?: return
         if (queue.size <= 2 && !isFetchingPlaylist && _state.value.isUserLoggedIn) {
+            val fetchToken = ++activePlaylistFetchToken
             isFetchingPlaylist = true
             activeFetchStationId = stationId
             playlistFetchJob = scope.launch {
@@ -412,6 +435,15 @@ class PianobarPlayerManager internal constructor(
                         val station = _state.value.currentStation
                         if (queue.isNotEmpty()) {
                             val nextTrack = queue.removeFirst()
+                            _state.update {
+                                it.copy(
+                                    currentTrack = nextTrack,
+                                    isBuffering = false,
+                                    currentPositionMs = 0L,
+                                    durationMs = nextTrack.durationMs
+                                )
+                            }
+                            notifyState()
                             playTrack(nextTrack, reuseExistingFocus = true)
                         } else if (station != null && station.id == stationId) {
                             isFetchingPlaylist = false
@@ -433,9 +465,11 @@ class PianobarPlayerManager internal constructor(
                         }
                     }
                 } finally {
-                    isFetchingPlaylist = false
-                    if (activeFetchStationId == stationId) {
-                        activeFetchStationId = null
+                    if (activePlaylistFetchToken == fetchToken) {
+                        isFetchingPlaylist = false
+                        if (activeFetchStationId == stationId) {
+                            activeFetchStationId = null
+                        }
                     }
                 }
             }
@@ -443,6 +477,8 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun playTrack(track: Track, reuseExistingFocus: Boolean = false) {
+        recoveryJob?.cancel()
+        recoveryJob = null
         stopPlayback()
         val attemptId = currentPlaybackAttemptId
         var isPreparedForAttempt = false
@@ -491,37 +527,24 @@ class PianobarPlayerManager internal constructor(
         addLog("[#]", "|> \"${track.title}\" by \"${track.artist}\" on \"${track.album}\"", LogType.PLAYING)
         addLog("[i]", "Stream: ${track.audioBitrate} • Genome ID: ${track.id}", LogType.INFO)
 
-        // 5-second watchdog: if MediaPlayer stalls while preparing, abort and skip/refresh
+        // Watchdog: if PlaybackEngine stalls while preparing, abort and skip/refresh
         streamWatchdogJob = scope.launch {
-            delay(STREAM_TIMEOUT_MS)
+            delay(stallTimeoutMs)
             if (isActive && attemptId == currentPlaybackAttemptId && !isPreparedForAttempt) {
-                Log.w("PianobarPlayer", "5s stream prepare timeout for \"${track.title}\"")
-                addLog("[!]", "Stream timed out after 5s on \"${track.title}\". Skipping to next track...", LogType.WARNING)
-                handleStreamFailure(track, "5s prepare timeout", attemptId)
+                Log.w("PianobarPlayer", "Stream prepare timeout for \"${track.title}\"")
+                addLog("[!]", "Stream timed out on \"${track.title}\". Skipping to next track...", LogType.WARNING)
+                handleStreamFailure(track, "prepare timeout", attemptId)
             }
         }
 
         try {
-            val player = MediaPlayer().apply {
-                appContext?.let { setWakeMode(it, PowerManager.PARTIAL_WAKE_LOCK) }
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                val rawUrl = track.streamUrl
-                // Pandora media servers support HTTPS; HTTPS also ensures Android network security policy compliance
-                val streamUri = (if (rawUrl.startsWith("http://")) rawUrl.replaceFirst("http://", "https://") else rawUrl).toUri()
-                val context = appContext
-                if (context != null) {
-                    setDataSource(context, streamUri)
-                } else {
-                    setDataSource(streamUri.toString())
-                }
-
-                setOnPreparedListener { mp ->
-                    if (attemptId != currentPlaybackAttemptId) return@setOnPreparedListener
+            val player = engineFactory()
+            playbackEngine = player
+            player.setDataSourceAndPrepare(
+                context = appContext,
+                streamUrl = track.streamUrl,
+                onPrepared = {
+                    if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
                     isPreparedForAttempt = true
                     isCurrentPlayerPrepared = true
                     streamWatchdogJob?.cancel()
@@ -533,75 +556,74 @@ class PianobarPlayerManager internal constructor(
                             it.copy(
                                 isBuffering = false,
                                 isPlaying = false,
-                                durationMs = if (mp.duration > 0) mp.duration.toLong() else track.durationMs
+                                durationMs = if (player.durationMs > 0) player.durationMs else track.durationMs
                             )
                         }
                         notifyState()
                         addLog("[!]", "Stream prepared while paused or call active; staying paused.", LogType.WARNING)
-                        return@setOnPreparedListener
+                        return@setDataSourceAndPrepare
                     }
 
                     _state.update {
                         it.copy(
                             isBuffering = false,
                             isPlaying = true,
-                            durationMs = if (mp.duration > 0) mp.duration.toLong() else track.durationMs
+                            durationMs = if (player.durationMs > 0) player.durationMs else track.durationMs
                         )
                     }
-                    mp.start()
+                    player.start()
                     releaseTransitionWakeLock()
                     startProgressTracker(attemptId, track)
                     notifyState()
                     addLog("[#]", "Started streaming playback.", LogType.INFO)
-                }
-                setOnInfoListener { _, what, _ ->
-                    if (attemptId != currentPlaybackAttemptId) return@setOnInfoListener false
-                    when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
-                            _state.update { it.copy(isBuffering = true) }
-                            notifyState()
-                            bufferingWatchdogJob?.cancel()
-                            bufferingWatchdogJob = scope.launch {
-                                delay(STREAM_TIMEOUT_MS)
-                                if (isActive && attemptId == currentPlaybackAttemptId && _state.value.isBuffering) {
-                                    Log.w("PianobarPlayer", "5s buffering stall timeout for \"${track.title}\"")
-                                    addLog("[!]", "Stream stalled buffering for 5s on \"${track.title}\". Skipping...", LogType.WARNING)
-                                    handleStreamFailure(track, "5s buffering stall", attemptId)
-                                }
+                },
+                onBufferingChanged = { buffering ->
+                    if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
+                    if (buffering) {
+                        _state.update { it.copy(isBuffering = true) }
+                        notifyState()
+                        bufferingWatchdogJob?.cancel()
+                        bufferingWatchdogJob = scope.launch {
+                            delay(stallTimeoutMs)
+                            if (isActive && attemptId == currentPlaybackAttemptId && _state.value.isBuffering) {
+                                Log.w("PianobarPlayer", "Buffering stall timeout for \"${track.title}\"")
+                                addLog("[!]", "Stream stalled buffering on \"${track.title}\". Skipping...", LogType.WARNING)
+                                handleStreamFailure(track, "buffering stall", attemptId)
                             }
                         }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
-                            bufferingWatchdogJob?.cancel()
-                            _state.update { it.copy(isBuffering = false) }
-                            notifyState()
-                        }
+                    } else {
+                        bufferingWatchdogJob?.cancel()
+                        _state.update { it.copy(isBuffering = false) }
+                        notifyState()
                     }
-                    false
-                }
-                setOnCompletionListener {
-                    if (attemptId != currentPlaybackAttemptId) return@setOnCompletionListener
+                },
+                onCompletion = {
+                    if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
                     consecutivePlaybackFailures = 0
                     hasTriedFreshPlaylistInFailureStreak = false
+                    autoRecoveryRoundsUsed = 0
                     addLog("[i]", "Track finished. Transitioning to next song...", LogType.INFO)
                     skipNext()
-                }
-                setOnErrorListener { _, what, extra ->
-                    if (attemptId != currentPlaybackAttemptId) return@setOnErrorListener true
+                },
+                onError = { what, extra ->
+                    if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
                     Log.e("PianobarPlayer", "Playback error: what=$what, extra=$extra")
                     addLog("[!]", "Streaming error ($what, $extra) on \"${track.title}\".", LogType.WARNING)
-                    streamWatchdogJob?.cancel()
-                    bufferingWatchdogJob?.cancel()
-                    scope.launch {
-                        delay(300)
-                        if (!pausedByUserOrInterruption) {
-                            handleStreamFailure(track, "MediaPlayer error ($what, $extra)", attemptId)
+                    releaseCurrentEngineOnly()
+                    _state.update { it.copy(isBuffering = false, isPlaying = false) }
+                    notifyState()
+                    if (pausedByUserOrInterruption) {
+                        releaseTransitionWakeLock()
+                    } else {
+                        scope.launch {
+                            delay(errorRetryDelayMs)
+                            if (isActive && attemptId == currentPlaybackAttemptId && !pausedByUserOrInterruption) {
+                                handleStreamFailure(track, "MediaPlayer error ($what, $extra)", attemptId)
+                            }
                         }
                     }
-                    true
                 }
-                prepareAsync()
-            }
-            mediaPlayer = player
+            )
         } catch (e: Exception) {
             Log.e("PianobarPlayer", "Failed to start media player", e)
             addLog("[!]", "Error initializing player: ${e.message}", LogType.WARNING)
@@ -634,7 +656,8 @@ class PianobarPlayerManager internal constructor(
         val queue = stationPlaylistQueues.getOrPut(station.id) { ArrayDeque() }
 
         // Prune any time-expired tracks from the cached queue
-        while (queue.isNotEmpty() && PlaylistCachePolicy.isTrackExpired(queue.first())) {
+        val nowMs = clockMs()
+        while (queue.isNotEmpty() && PlaylistCachePolicy.isTrackExpired(queue.first(), nowMs = nowMs)) {
             queue.removeFirst()
         }
 
@@ -642,7 +665,8 @@ class PianobarPlayerManager internal constructor(
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
             releaseTransitionWakeLock()
-            addLog("[!]", "Stream failed ($reason) after refreshing playlist. Waiting for stable network or tap Skip [n] to retry.", LogType.WARNING)
+            addLog("[!]", "Stream failed ($reason) after refreshing playlist. Scheduling recovery or tap Skip [n] to retry.", LogType.WARNING)
+            scheduleAutomaticRecovery(station)
             return
         }
 
@@ -672,7 +696,36 @@ class PianobarPlayerManager internal constructor(
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
             releaseTransitionWakeLock()
-            addLog("[!]", "No playable tracks available ($reason). Waiting for network or tap Skip [n] to retry.", LogType.WARNING)
+            addLog("[!]", "No playable tracks available ($reason). Scheduling recovery or tap Skip [n] to retry.", LogType.WARNING)
+            scheduleAutomaticRecovery(station)
+        }
+    }
+
+    private fun scheduleAutomaticRecovery(station: Station) {
+        if (pausedByUserOrInterruption || autoRecoveryRoundsUsed >= recoveryDelaysMs.size) {
+            return
+        }
+        val delayMs = recoveryDelaysMs[autoRecoveryRoundsUsed]
+        autoRecoveryRoundsUsed++
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            delay(delayMs)
+            if (!isActive) return@launch
+            val canRecover = _state.value.isUserLoggedIn &&
+                !_state.value.isPlaying &&
+                !pausedByUserOrInterruption &&
+                waitingForNetworkRecovery &&
+                audioFocusCoordinator?.isCallOrCommunicationActive() != true
+            if (!canRecover) return@launch
+
+            val activeStation = _state.value.currentStation ?: station
+            addLog("[#]", "Auto-recovering stalled stream for \"${activeStation.name}\"...", LogType.INFO)
+            consecutivePlaybackFailures = 0
+            hasTriedFreshPlaylistInFailureStreak = false
+            stationPlaylistQueues[activeStation.id]?.clear()
+            networkInvalidatedPlaylist = false
+            pandoraApiClient.resetNetworkConnections()
+            fetchPlaylistAndPlay(activeStation, autoPlay = true)
         }
     }
 
@@ -720,7 +773,7 @@ class PianobarPlayerManager internal constructor(
     private fun setVolumeForDucking(ducked: Boolean) {
         val volume = if (ducked) 0.25f else 1.0f
         try {
-            mediaPlayer?.setVolume(volume, volume)
+            playbackEngine?.setVolume(volume, volume)
         } catch (e: Exception) {
             Log.w("PianobarPlayer", "Volume ducking error: ${e.message}")
         }
@@ -738,13 +791,15 @@ class PianobarPlayerManager internal constructor(
         val wasPlayingOrBuffering = _state.value.isPlaying ||
             _state.value.isBuffering ||
             try {
-                mediaPlayer?.isPlaying == true
+                playbackEngine?.isPlaying == true
             } catch (_: Exception) {
                 false
             }
         pausedByUserOrInterruption = true
         startWhenPreparedForAttempt = false
         waitingForNetworkRecovery = false
+        recoveryJob?.cancel()
+        recoveryJob = null
         streamWatchdogJob?.cancel()
         streamWatchdogJob = null
         bufferingWatchdogJob?.cancel()
@@ -754,7 +809,7 @@ class PianobarPlayerManager internal constructor(
             audioFocusCoordinator?.abandonFocus()
         }
         try {
-            mediaPlayer?.let {
+            playbackEngine?.let {
                 if (it.isPlaying) {
                     it.pause()
                 }
@@ -788,7 +843,7 @@ class PianobarPlayerManager internal constructor(
             saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
             return
         }
-        val player = mediaPlayer
+        val player = playbackEngine
         if (player != null) {
             try {
                 if (player.isPlaying || _state.value.isPlaying) {
@@ -819,26 +874,32 @@ class PianobarPlayerManager internal constructor(
             notifyState()
             return
         }
+        recoveryJob?.cancel()
+        recoveryJob = null
+        autoRecoveryRoundsUsed = 0
         pausedByUserOrInterruption = false
         startWhenPreparedForAttempt = true
 
         try {
-            val player = mediaPlayer
+            val player = playbackEngine
             if (player != null && !player.isPlaying) {
                 val track = _state.value.currentTrack
                 val station = _state.value.currentStation ?: _stations.value.firstOrNull()
-                if (station != null && (networkInvalidatedPlaylist || (track != null && PlaylistCachePolicy.isTrackExpired(track)))) {
+                val nowMs = clockMs()
+                if (station != null && (networkInvalidatedPlaylist || (track != null && PlaylistCachePolicy.isTrackExpired(track, nowMs = nowMs)))) {
                     stopPlayback()
                     waitingForNetworkRecovery = false
                     clearExpiredOrInvalidatedQueue(station.id)
                     addLog("[i]", "Cached stream expired after pause/network change. Fetching fresh tracks...", LogType.INFO)
                     fetchPlaylistAndPlay(station, autoPlay = true)
                 } else if (!isCurrentPlayerPrepared) {
-                    if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
-                        appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+                    if (track != null) {
+                        playTrack(track, reuseExistingFocus = true)
+                    } else if (station != null) {
+                        waitingForNetworkRecovery = false
+                        clearExpiredOrInvalidatedQueue(station.id)
+                        fetchPlaylistAndPlay(station, autoPlay = true)
                     }
-                    _state.update { it.copy(isBuffering = true) }
-                    notifyState()
                 } else {
                     if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
                         appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
@@ -852,7 +913,8 @@ class PianobarPlayerManager internal constructor(
             } else if (player == null) {
                 val track = _state.value.currentTrack
                 val station = _state.value.currentStation ?: _stations.value.firstOrNull()
-                if (track != null && !waitingForNetworkRecovery && !networkInvalidatedPlaylist && !PlaylistCachePolicy.isTrackExpired(track)) {
+                val nowMs = clockMs()
+                if (track != null && !waitingForNetworkRecovery && !networkInvalidatedPlaylist && !PlaylistCachePolicy.isTrackExpired(track, nowMs = nowMs)) {
                     playTrack(track, reuseExistingFocus = true)
                 } else if (station != null) {
                     waitingForNetworkRecovery = false
@@ -861,7 +923,21 @@ class PianobarPlayerManager internal constructor(
                 }
             }
         } catch (e: Exception) {
-            Log.w("PianobarPlayer", "Play error: ${e.message}")
+            Log.w("PianobarPlayer", "Play error: ${e.message}. Recovering stream...")
+            stopPlayback()
+            val track = _state.value.currentTrack
+            val station = _state.value.currentStation ?: _stations.value.firstOrNull()
+            val nowMs = clockMs()
+            if (track != null && !networkInvalidatedPlaylist && !PlaylistCachePolicy.isTrackExpired(track, nowMs = nowMs)) {
+                playTrack(track, reuseExistingFocus = true)
+            } else if (station != null) {
+                waitingForNetworkRecovery = false
+                clearExpiredOrInvalidatedQueue(station.id)
+                fetchPlaylistAndPlay(station, autoPlay = true)
+            } else {
+                _state.update { it.copy(isPlaying = false, isBuffering = false) }
+                notifyState()
+            }
         }
     }
 
@@ -869,6 +945,8 @@ class PianobarPlayerManager internal constructor(
         pausedByUserOrInterruption = true
         startWhenPreparedForAttempt = false
         waitingForNetworkRecovery = false
+        recoveryJob?.cancel()
+        recoveryJob = null
         streamWatchdogJob?.cancel()
         streamWatchdogJob = null
         bufferingWatchdogJob?.cancel()
@@ -878,7 +956,7 @@ class PianobarPlayerManager internal constructor(
         audioFocusCoordinator?.abandonFocus()
         var changed = false
         try {
-            mediaPlayer?.let {
+            playbackEngine?.let {
                 if (it.isPlaying) {
                     it.pause()
                     changed = true
@@ -901,6 +979,8 @@ class PianobarPlayerManager internal constructor(
             return
         }
         val station = _state.value.currentStation ?: _stations.value.firstOrNull() ?: return
+        recoveryJob?.cancel()
+        recoveryJob = null
         acquireTransitionWakeLock()
         // Stop current media player immediately to release any hanging network socket
         stopPlayback()
@@ -922,6 +1002,7 @@ class PianobarPlayerManager internal constructor(
 
         consecutivePlaybackFailures = 0
         hasTriedFreshPlaylistInFailureStreak = false
+        autoRecoveryRoundsUsed = 0
 
         if (queue.isNotEmpty()) {
             val nextTrack = queue.removeFirst()
@@ -1057,8 +1138,8 @@ class PianobarPlayerManager internal constructor(
 
     fun seekTo(positionMs: Long) {
         try {
-            mediaPlayer?.let {
-                it.seekTo(positionMs.toInt())
+            playbackEngine?.let {
+                it.seekTo(positionMs)
                 _state.update { s -> s.copy(currentPositionMs = positionMs) }
                 notifyState()
             }
@@ -1202,6 +1283,8 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun logoutAccount() {
+        recoveryJob?.cancel()
+        recoveryJob = null
         stopPlayback()
         releaseTransitionWakeLock()
         pausedByUserOrInterruption = true
@@ -1215,8 +1298,12 @@ class PianobarPlayerManager internal constructor(
         waitingForNetworkRecovery = false
         consecutivePlaybackFailures = 0
         hasTriedFreshPlaylistInFailureStreak = false
+        autoRecoveryRoundsUsed = 0
         networkInvalidatedPlaylist = false
+        activePlaylistFetchToken++
         isFetchingPlaylist = false
+        activeFetchStationId = null
+        pendingAutoPlayForStationId = null
         pandoraApiClient.clearSession()
         preferences?.clearAccount()
         _stations.value = emptyList()
@@ -1374,28 +1461,47 @@ class PianobarPlayerManager internal constructor(
         progressJob = scope.launch {
             var lastObservedPos = -1L
             var stallElapsedMs = 0L
+            var inactivePlayerElapsedMs = 0L
             while (isActive && attemptId == currentPlaybackAttemptId) {
-                val player = mediaPlayer
+                val player = playbackEngine
                 if (player != null) {
                     try {
-                        if (player.isPlaying) {
-                            val currentPos = player.currentPosition.toLong()
+                        val enginePlaying = player.isPlaying
+                        val stateSnapshot = _state.value
+                        val duration = stateSnapshot.durationMs
+
+                        if (enginePlaying) {
+                            inactivePlayerElapsedMs = 0L
+                            val currentPos = player.currentPositionMs
                             _state.update { it.copy(currentPositionMs = currentPos) }
                             notifyState()
 
-                            if (currentPos > 1500L && (consecutivePlaybackFailures > 0 || hasTriedFreshPlaylistInFailureStreak)) {
+                            if (currentPos > 1500L && (
+                                    consecutivePlaybackFailures > 0 ||
+                                        hasTriedFreshPlaylistInFailureStreak ||
+                                        autoRecoveryRoundsUsed > 0
+                                    )
+                            ) {
                                 consecutivePlaybackFailures = 0
                                 hasTriedFreshPlaylistInFailureStreak = false
                                 networkInvalidatedPlaylist = false
+                                autoRecoveryRoundsUsed = 0
                             }
 
-                            val duration = _state.value.durationMs
-                            if (track != null && currentPos == lastObservedPos && (duration <= 0L || currentPos < duration - 2000L)) {
-                                stallElapsedMs += 500L
-                                if (stallElapsedMs >= STREAM_TIMEOUT_MS) {
-                                    Log.w("PianobarPlayer", "5s playback stall for \"${track.title}\" at ${currentPos}ms")
-                                    addLog("[!]", "Playback stalled for 5s on \"${track.title}\". Skipping to next track...", LogType.WARNING)
-                                    handleStreamFailure(track, "5s playback stall", attemptId)
+                            if (track != null && lastObservedPos >= 0L && currentPos == lastObservedPos) {
+                                stallElapsedMs += pollIntervalMs
+                                val nearEndOfTrack = duration > 0L && currentPos >= (duration - 3_000L).coerceAtLeast(0L)
+                                if (nearEndOfTrack && stallElapsedMs >= endOfTrackStallMs) {
+                                    Log.w("PianobarPlayer", "Track stalled near end (${currentPos}ms/${duration}ms) for \"${track.title}\". Advancing.")
+                                    addLog("[i]", "Track reached end of stream on \"${track.title}\". Advancing to next song...", LogType.INFO)
+                                    consecutivePlaybackFailures = 0
+                                    hasTriedFreshPlaylistInFailureStreak = false
+                                    skipNext()
+                                    return@launch
+                                } else if (!nearEndOfTrack && stallElapsedMs >= stallTimeoutMs) {
+                                    Log.w("PianobarPlayer", "Playback stall for \"${track.title}\" at ${currentPos}ms")
+                                    addLog("[!]", "Playback stalled on \"${track.title}\". Skipping to next track...", LogType.WARNING)
+                                    handleStreamFailure(track, "playback stall", attemptId)
                                     return@launch
                                 }
                             } else {
@@ -1404,18 +1510,47 @@ class PianobarPlayerManager internal constructor(
                             }
                         } else {
                             stallElapsedMs = 0L
+                            if (stateSnapshot.isPlaying && !pausedByUserOrInterruption && isCurrentPlayerPrepared && track != null) {
+                                inactivePlayerElapsedMs += pollIntervalMs
+                                val currentPos = try {
+                                    player.currentPositionMs
+                                } catch (_: Exception) {
+                                    lastObservedPos.coerceAtLeast(0L)
+                                }
+                                val nearEndOfTrack = duration > 0L && currentPos >= (duration - 3_000L).coerceAtLeast(0L) && currentPos > 0L
+                                val silentStopTimeout = when {
+                                    nearEndOfTrack -> endOfTrackStallMs
+                                    stateSnapshot.isBuffering -> (stallTimeoutMs + pollIntervalMs * 2)
+                                    else -> stallTimeoutMs
+                                }
+                                if (inactivePlayerElapsedMs >= silentStopTimeout) {
+                                    if (nearEndOfTrack) {
+                                        Log.w("PianobarPlayer", "Player stopped near track end (${currentPos}ms/${duration}ms) without completion callback. Advancing.")
+                                        addLog("[i]", "Track completed on \"${track.title}\". Advancing to next song...", LogType.INFO)
+                                        consecutivePlaybackFailures = 0
+                                        hasTriedFreshPlaylistInFailureStreak = false
+                                        skipNext()
+                                    } else {
+                                        Log.w("PianobarPlayer", "Player stopped unexpectedly on \"${track.title}\" at ${currentPos}ms")
+                                        addLog("[!]", "Stream stopped unexpectedly on \"${track.title}\". Skipping to next track...", LogType.WARNING)
+                                        handleStreamFailure(track, "player stopped unexpectedly", attemptId)
+                                    }
+                                    return@launch
+                                }
+                            } else {
+                                inactivePlayerElapsedMs = 0L
+                            }
                         }
                     } catch (e: Exception) {
                         Log.w("PianobarPlayer", "Progress tracker error: ${e.message}")
                     }
                 }
-                delay(500)
+                delay(pollIntervalMs)
             }
         }
     }
 
-    fun stopPlayback() {
-        currentPlaybackAttemptId++
+    private fun releaseCurrentEngineOnly() {
         isCurrentPlayerPrepared = false
         streamWatchdogJob?.cancel()
         streamWatchdogJob = null
@@ -1423,24 +1558,44 @@ class PianobarPlayerManager internal constructor(
         bufferingWatchdogJob = null
         progressJob?.cancel()
         progressJob = null
-        val player = mediaPlayer
-        mediaPlayer = null
-        if (player != null) {
-            try {
-                player.reset()
-                player.release()
-            } catch (e: Exception) {
-                // Ignore
-            }
-        }
+        val player = playbackEngine
+        playbackEngine = null
+        player?.release()
+    }
+
+    fun stopPlayback() {
+        currentPlaybackAttemptId++
+        releaseCurrentEngineOnly()
     }
 
     companion object {
         const val STREAM_TIMEOUT_MS = 5_000L
+        const val END_OF_TRACK_STALL_MS = 3_000L
+        const val PROGRESS_POLL_INTERVAL_MS = 500L
+        const val ERROR_RETRY_DELAY_MS = 300L
+        val DEFAULT_RECOVERY_DELAYS_MS = longArrayOf(5_000L, 15_000L, 30_000L)
 
         internal fun createForTesting(
-            apiClient: com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient
-        ): PianobarPlayerManager = PianobarPlayerManager(apiClient)
+            apiClient: com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient,
+            engineFactory: () -> PlaybackEngine = { AndroidPlaybackEngine() },
+            stallTimeoutMs: Long = STREAM_TIMEOUT_MS,
+            endOfTrackStallMs: Long = END_OF_TRACK_STALL_MS,
+            pollIntervalMs: Long = PROGRESS_POLL_INTERVAL_MS,
+            recoveryDelaysMs: LongArray = DEFAULT_RECOVERY_DELAYS_MS,
+            errorRetryDelayMs: Long = ERROR_RETRY_DELAY_MS,
+            clockMs: () -> Long = { System.currentTimeMillis() },
+            mainDispatcher: CoroutineDispatcher = Dispatchers.Main
+        ): PianobarPlayerManager = PianobarPlayerManager(
+            pandoraApiClient = apiClient,
+            engineFactory = engineFactory,
+            stallTimeoutMs = stallTimeoutMs,
+            endOfTrackStallMs = endOfTrackStallMs,
+            pollIntervalMs = pollIntervalMs,
+            recoveryDelaysMs = recoveryDelaysMs,
+            errorRetryDelayMs = errorRetryDelayMs,
+            clockMs = clockMs,
+            mainDispatcher = mainDispatcher
+        )
 
         @Volatile
         private var instance: PianobarPlayerManager? = null
@@ -1454,5 +1609,9 @@ class PianobarPlayerManager internal constructor(
 
     internal fun setStateForTesting(transform: (PlayerState) -> PlayerState) {
         _state.update(transform)
+    }
+
+    internal fun enqueueTracksForTesting(stationId: String, tracks: List<Track>) {
+        stationPlaylistQueues.getOrPut(stationId) { ArrayDeque() }.addAll(tracks)
     }
 }

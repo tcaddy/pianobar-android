@@ -74,4 +74,26 @@ class ExampleRobolectricTest {
       assertNotNull("Drawable $resId should inflate cleanly", ContextCompat.getDrawable(context, resId))
     }
   }
+
+  @Test
+  fun saveAndClearAccount_preservesThemeIdWhileClearingCredentials() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = PianobarPreferences(context)
+    prefs.themeId = "solarized"
+    prefs.saveAccount("listener@example.com", "top-secret", highQuality = false, backgroundStreaming = true)
+
+    val loaded = PianobarPreferences(context)
+    assertEquals("listener@example.com", loaded.username)
+    assertTrue(loaded.isLoggedIn)
+    assertEquals("solarized", loaded.themeId)
+
+    loaded.clearAccount()
+    val afterClear = PianobarPreferences(context)
+    assertEquals("", afterClear.username)
+    assertEquals("", afterClear.password)
+    assertEquals(false, afterClear.isLoggedIn)
+    assertEquals("solarized", afterClear.themeId)
+
+    afterClear.themeId = "midnight"
+  }
 }

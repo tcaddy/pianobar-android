@@ -1,0 +1,358 @@
+package com.aistudio.pianobar.kxuvzq.pandora
+
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
+import com.github.tomakehurst.wiremock.http.Fault
+import com.github.tomakehurst.wiremock.stubbing.Scenario
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+import okhttp3.OkHttpClient
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PandoraApiClientTest {
+
+    private lateinit var wireMock: WireMockServer
+    private lateinit var endpoint: String
+
+    @Before
+    fun setUp() {
+        wireMock = WireMockServer(wireMockConfig().dynamicPort())
+        wireMock.start()
+        endpoint = "http://127.0.0.1:${wireMock.port()}/services/json/"
+    }
+
+    @After
+    fun tearDown() {
+        wireMock.stop()
+    }
+
+    private fun encryptSyncTime(unixSec: Long): String {
+        val plain = "abcd$unixSec".toByteArray(Charsets.UTF_8)
+        val paddedLen = if (plain.size % 8 == 0) plain.size else plain.size + (8 - plain.size % 8)
+        val padded = ByteArray(paddedLen)
+        System.arraycopy(plain, 0, padded, 0, plain.size)
+        val cipher = Cipher.getInstance("Blowfish/ECB/NoPadding")
+        val key = SecretKeySpec("R=U!LH\$O2B#".toByteArray(Charsets.UTF_8), "Blowfish")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        return cipher.doFinal(padded).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun decryptClientPayload(cipherHex: String): JSONObject {
+        val len = cipherHex.length
+        val data = ByteArray(len / 2)
+        var i = 0
+        while (i < len) {
+            data[i / 2] = ((Character.digit(cipherHex[i], 16) shl 4) +
+                Character.digit(cipherHex[i + 1], 16)).toByte()
+            i += 2
+        }
+        val cipher = Cipher.getInstance("Blowfish/ECB/NoPadding")
+        val key = SecretKeySpec("6#26FRL\$ZWD".toByteArray(Charsets.UTF_8), "Blowfish")
+        cipher.init(Cipher.DECRYPT_MODE, key)
+        val raw = String(cipher.doFinal(data), Charsets.UTF_8).trimEnd('\u0000')
+        return JSONObject(raw)
+    }
+
+    private fun partnerOkJson(): String = JSONObject().apply {
+        put("stat", "ok")
+        put("result", JSONObject().apply {
+            put("partnerId", "p1")
+            put("partnerAuthToken", "ptok")
+            put("syncTime", encryptSyncTime(System.currentTimeMillis() / 1000L))
+        })
+    }.toString()
+
+    private fun userOkJson(token: String = "utok"): String = JSONObject().apply {
+        put("stat", "ok")
+        put("result", JSONObject().apply {
+            put("userAuthToken", token)
+            put("userId", "u1")
+        })
+    }.toString()
+
+    private fun stubHandshake(userToken: String = "utok") {
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.partnerLogin"))
+                .willReturn(aResponse().withStatus(200).withBody(partnerOkJson()))
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.userLogin"))
+                .willReturn(aResponse().withStatus(200).withBody(userOkJson(userToken)))
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("user.getStationList"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{"stations":[]}}"""))
+        )
+    }
+
+    @Test
+    fun loginAndFetchStations_distinguishesCode1002FromHttpErrorsAndNetworkFaults() = runBlocking {
+        stubHandshake()
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.userLogin"))
+                .willReturn(
+                    aResponse().withStatus(200)
+                        .withBody("""{"stat":"fail","code":1002,"message":"AUTH_INVALID_USERNAME_PASSWORD"}""")
+                )
+        )
+
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+
+        val invalidCreds = api.loginAndFetchStations("user@example.com", "bad")
+        assertTrue(invalidCreds is PandoraAuthResult.Error)
+        val err1002 = invalidCreds as PandoraAuthResult.Error
+        assertEquals(1002, err1002.code)
+        assertTrue(err1002.message.contains("Invalid username and/or password"))
+
+        // Verify HTTP 503 on partner handshake yields transient error (code == null)
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.partnerLogin"))
+                .willReturn(aResponse().withStatus(503).withBody("Service Unavailable"))
+        )
+        val httpErr = api.loginAndFetchStations("user@example.com", "secret")
+        assertTrue(httpErr is PandoraAuthResult.Error)
+        assertNull((httpErr as PandoraAuthResult.Error).code)
+        assertTrue(httpErr.message.contains("HTTP 503"))
+
+        // Verify WireMock TCP reset fault yields transient network error (code == null)
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.partnerLogin"))
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
+        )
+        val faultErr = api.loginAndFetchStations("user@example.com", "secret")
+        assertTrue(faultErr is PandoraAuthResult.Error)
+        assertNull((faultErr as PandoraAuthResult.Error).code)
+    }
+
+    @Test
+    fun fetchStationPlaylist_autoReauthenticatesAcross1001_1003_andFaultTimeoutScenarios() = runBlocking {
+        stubHandshake("utok-initial")
+
+        val playlistBody1 = JSONObject().apply {
+            put("stat", "ok")
+            put("result", JSONObject().apply {
+                put("items", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("songName", "River Flows")
+                        put("artistName", "Yiruma")
+                        put("albumName", "First Love")
+                        put("trackToken", "tok-a")
+                        put("songDuration", 190L)
+                        put("albumArtUrl", "http://img.example.com/cover1.jpg")
+                        put("audioUrlMap", JSONObject().apply {
+                            put("highQuality", JSONObject().apply {
+                                put("audioUrl", "http://audio.example.com/stream1.mp4")
+                                put("encoding", "aacplus")
+                                put("bitrate", "64")
+                            })
+                        })
+                    })
+                })
+            })
+        }.toString()
+
+        val playlistBody2 = JSONObject().apply {
+            put("stat", "ok")
+            put("result", JSONObject().apply {
+                put("items", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("songName", "Moonlight")
+                        put("artistName", "Beethoven")
+                        put("albumName", "Sonatas")
+                        put("trackToken", "tok-b")
+                        put("songDuration", 240L)
+                        put("audioUrl", "http://audio.example.com/stream2.mp3")
+                    })
+                })
+            })
+        }.toString()
+
+        val playlistBody3 = JSONObject().apply {
+            put("stat", "ok")
+            put("result", JSONObject().apply {
+                put("items", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("songName", "Gymnopedie")
+                        put("artistName", "Satie")
+                        put("albumName", "Works")
+                        put("trackToken", "tok-c")
+                        put("songDuration", 200L)
+                        put("audioUrl", "https://audio.example.com/stream3.aac")
+                    })
+                })
+            })
+        }.toString()
+
+        // Stateful WireMock Scenario: 1001 -> ok -> 1003 -> ok -> slow timeout fault -> ok
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs(Scenario.STARTED)
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"fail","code":1001,"message":"Invalid auth"}"""))
+                .willSetStateTo("REAUTH_1001_OK")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs("REAUTH_1001_OK")
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody(playlistBody1))
+                .willSetStateTo("EXPIRE_1003")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs("EXPIRE_1003")
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"fail","code":1003,"message":"Partner unauth"}"""))
+                .willSetStateTo("REAUTH_1003_OK")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs("REAUTH_1003_OK")
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody(playlistBody2))
+                .willSetStateTo("DELAYED_SOCKET")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs("DELAYED_SOCKET")
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withFixedDelay(500).withStatus(200).withBody(playlistBody3))
+                .willSetStateTo("AFTER_TIMEOUT_OK")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SessionAndNetworkRecovery")
+                .whenScenarioStateIs("AFTER_TIMEOUT_OK")
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody(playlistBody3))
+        )
+
+        val shortTimeoutClient = OkHttpClient.Builder()
+            .connectTimeout(200, TimeUnit.MILLISECONDS)
+            .readTimeout(200, TimeUnit.MILLISECONDS)
+            .callTimeout(200, TimeUnit.MILLISECONDS)
+            .build()
+        val api = PandoraApiClient(baseEndpoint = endpoint, httpClient = shortTimeoutClient)
+        assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
+
+        val batch1 = api.fetchStationPlaylist("st-1")
+        assertEquals(1, batch1.size)
+        assertEquals("https://audio.example.com/stream1.mp4", batch1[0].streamUrl)
+        assertEquals("https://img.example.com/cover1.jpg", batch1[0].artworkUrl)
+
+        val batch2 = api.fetchStationPlaylist("st-1")
+        assertEquals(1, batch2.size)
+        assertEquals("https://audio.example.com/stream2.mp3", batch2[0].streamUrl)
+
+        val batch3 = api.fetchStationPlaylist("st-1")
+        assertEquals(1, batch3.size)
+        assertEquals("Gymnopedie", batch3[0].title)
+
+        // Initial login (1) + 1001 reauth (1) + 1003 reauth (1) + timeout recovery reauth (1) = 4 userLogins
+        wireMock.verify(
+            4,
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.userLogin"))
+                .withHeader("User-Agent", equalTo("pianobar-2024.12.21"))
+        )
+    }
+
+    @Test
+    fun feedbackBookmarkAndSleepSong_encryptPayloadsAndParseResponseStatus() = runBlocking {
+        stubHandshake()
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.addFeedback"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{}}"""))
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("bookmark.addSongBookmark"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{}}"""))
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SleepSong")
+                .whenScenarioStateIs(Scenario.STARTED)
+                .withQueryParam("method", equalTo("user.sleepSong"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{}}"""))
+                .willSetStateTo("SLEEP_FAIL")
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .inScenario("SleepSong")
+                .whenScenarioStateIs("SLEEP_FAIL")
+                .withQueryParam("method", equalTo("user.sleepSong"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"fail","code":1000,"message":"Rejected"}"""))
+        )
+
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        api.loginAndFetchStations("user@example.com", "secret")
+
+        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-1", isPositive = true))
+        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-2", isPositive = false))
+        assertTrue(api.addSongBookmark(trackToken = "tr-3"))
+        assertTrue(api.sleepSong(trackToken = "tr-4"))
+        assertFalse(api.sleepSong(trackToken = "tr-4"))
+
+        val feedbackRequests = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.addFeedback"))
+                .withQueryParam("auth_token", equalTo("utok"))
+                .withQueryParam("partner_id", equalTo("p1"))
+                .withQueryParam("user_id", equalTo("u1"))
+        )
+        assertEquals(2, feedbackRequests.size)
+        val lovePayload = decryptClientPayload(feedbackRequests[0].bodyAsString)
+        assertEquals("st-9", lovePayload.getString("stationToken"))
+        assertEquals("tr-1", lovePayload.getString("trackToken"))
+        assertTrue(lovePayload.getBoolean("isPositive"))
+        val banPayload = decryptClientPayload(feedbackRequests[1].bodyAsString)
+        assertFalse(banPayload.getBoolean("isPositive"))
+
+        val bookmarkRequests = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("bookmark.addSongBookmark"))
+        )
+        assertEquals(1, bookmarkRequests.size)
+        assertEquals("tr-3", decryptClientPayload(bookmarkRequests[0].bodyAsString).getString("trackToken"))
+
+        val sleepRequests = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("user.sleepSong"))
+        )
+        assertEquals(2, sleepRequests.size)
+        assertEquals("tr-4", decryptClientPayload(sleepRequests[0].bodyAsString).getString("trackToken"))
+    }
+}

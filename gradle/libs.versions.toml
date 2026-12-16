@@ -17,6 +17,7 @@ robolectric = "4.18.1"
 robolectricAndroidAllInstrumented = "14-robolectric-10818077-i7"
 secretsGradlePlugin = "2.0.1"
 googleServices = "4.6.0"
+wiremockStandalone = "3.13.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -45,6 +46,7 @@ androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "j
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 robolectric-android-all-instrumented = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAllInstrumented" }
+wiremock-standalone = { group = "org.wiremock", name = "wiremock-standalone", version.ref = "wiremockStandalone" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
