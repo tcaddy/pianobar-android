@@ -17,7 +17,7 @@ robolectric = "4.18.1"
 robolectricAndroidAllInstrumented = "14-robolectric-10818077-i7"
 secretsGradlePlugin = "2.0.1"
 googleServices = "4.6.0"
-wiremockStandalone = "3.13.1"
+wiremockStandalone = "3.13.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
