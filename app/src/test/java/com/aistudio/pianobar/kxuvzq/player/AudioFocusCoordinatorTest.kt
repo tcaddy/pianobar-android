@@ -1,6 +1,7 @@
 package com.aistudio.pianobar.kxuvzq.player
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
@@ -427,6 +428,112 @@ class AudioFocusCoordinatorTest {
             manager.state.value.logs.any { it.prefix == "[!]" && it.message.contains("Blocked") }
         )
         manager.stopPlayback()
+    }
+
+    @Test
+    fun activeCallPlaybackConfigurations_blockFocusAndClearWhenIdle() {
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            onPauseRequired = { _, _ -> },
+            onDuckChanged = {},
+            onAutoResumeAllowed = {}
+        )
+        shadowAudioManager.setActivePlaybackConfigurationsFor(
+            listOf(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .build()
+            ),
+            false
+        )
+
+        assertTrue(coordinator.isCallOrCommunicationActive())
+        assertFalse(coordinator.acquireFocusForPlayback())
+
+        shadowAudioManager.setActivePlaybackConfigurationsFor(emptyList(), false)
+        assertFalse(coordinator.isCallOrCommunicationActive())
+        assertTrue(coordinator.acquireFocusForPlayback())
+    }
+
+    @Test
+    fun reuseDuckedFocus_restoresVolumeAndAbandonClearsState() {
+        val duckStates = mutableListOf<Boolean>()
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            onPauseRequired = { _, _ -> },
+            onDuckChanged = { duckStates.add(it) },
+            onAutoResumeAllowed = {}
+        )
+
+        assertTrue(coordinator.acquireFocusForPlayback())
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(duckStates.last())
+
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        assertTrue(coordinator.acquireFocusForPlayback(reuseExistingFocus = true))
+        assertFalse(duckStates.last())
+
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(duckStates.last())
+        shadowAudioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        assertTrue(coordinator.acquireFocusForPlayback())
+        assertFalse(duckStates.last())
+
+        coordinator.abandonFocus()
+        coordinator.clearPendingAutoResume()
+        assertFalse(coordinator.hasAudioFocus)
+        assertFalse(coordinator.isPlaybackPermittedNow())
+    }
+
+    @Test
+    fun transientLossWhileInactive_doesNotPauseOrAutoResume() {
+        var pauses = 0
+        var resumes = 0
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            isPlaybackActiveOrBuffering = { false },
+            onPauseRequired = { _, _ -> pauses++ },
+            onDuckChanged = {},
+            onAutoResumeAllowed = { resumes++ }
+        )
+
+        assertTrue(coordinator.acquireFocusForPlayback())
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        coordinator.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+
+        assertEquals(0, pauses)
+        assertEquals(0, resumes)
+    }
+
+    @Test
+    fun registerAndUnregisterListeners_handleCallModeChanges() {
+        val detectedModes = mutableListOf<Int>()
+        val pauses = mutableListOf<Pair<String, Boolean>>()
+        val coordinator = AudioFocusCoordinator(
+            audioManager = audioManager,
+            mainExecutor = ContextCompat.getMainExecutor(context),
+            onPauseRequired = { reason, permanent -> pauses.add(reason to permanent) },
+            onDuckChanged = {},
+            onAutoResumeAllowed = {},
+            onCallModeDetected = { detectedModes.add(it) }
+        )
+
+        coordinator.registerListeners()
+        val field = AudioFocusCoordinator::class.java.getDeclaredField("modeChangedListener")
+        field.isAccessible = true
+        val listener = field.get(coordinator) as? AudioManager.OnModeChangedListener
+        if (listener != null) {
+            listener.onModeChanged(AudioManager.MODE_IN_CALL)
+            assertEquals(listOf(AudioManager.MODE_IN_CALL), detectedModes)
+            assertTrue(pauses.isNotEmpty())
+        }
+
+        assertTrue(coordinator.acquireFocusForPlayback())
+        coordinator.unregisterListeners()
+        assertFalse(coordinator.hasAudioFocus)
     }
 }
 
