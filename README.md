@@ -105,4 +105,6 @@ git tag v42.0
 git push origin v42.0
 ```
 
+Wait until the CI run for that commit on `main` is green before you push the tag. The tag run reuses that CI run. If the run is still in progress, the tag run waits for it and uses CI minutes without doing useful work. If the run is failed or missing, the tag run fails and makes no release.
+
 Pushing a `v*` tag runs the release job in CI. It signs and attaches the release APK to a GitHub Release. See [KEYSTORE.md](KEYSTORE.md) for the signing key secrets.
