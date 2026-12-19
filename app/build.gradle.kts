@@ -10,14 +10,14 @@ plugins {
 
 android {
   namespace = "com.aistudio.pianobar.kxuvzq"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.aistudio.pianobar.kxuvzq"
     minSdk = 24
-    targetSdk = 36
-    versionCode = 44
-    versionName = "44.0"
+    targetSdk = 37
+    versionCode = 45
+    versionName = "45.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

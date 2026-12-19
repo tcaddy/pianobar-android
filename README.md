@@ -65,7 +65,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 - **Networking**: OkHttp
 - **Media Engine**: Android `MediaPlayer` wrapped in foreground `MediaSessionService`
 - **Security**: Android KeyStore Hardware TEE/StrongBox (AES-GCM-256)
-- **Target SDK**: Android 16 (API 36)
+- **Target SDK**: Android 17 (API 37)
 - **Min SDK**: Android 7.0 (API 24)
 
 ---

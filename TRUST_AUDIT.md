@@ -44,7 +44,7 @@ CI inspects the merged manifest and fails on unexpected exported components. For
 | Flag | Current | Notes |
 |---|---|---|
 | `android:debuggable` (release APK) | Should be `false` | CI checks release APK is not debuggable. |
-| `android:usesCleartextTraffic` | Not set (cleartext denied) | `targetSdk 36` denies cleartext by default and the manifest does not opt in. Every endpoint is https: the API base is `https://tuner.pandora.com/services/json/`, and `PandoraApiClient` upgrades Pandora's `http://` stream and artwork URLs to https at the parse boundary. CI fails if the flag is re-enabled. |
+| `android:usesCleartextTraffic` | Not set (cleartext denied) | `targetSdk 37` denies cleartext by default and the manifest does not opt in. Every endpoint is https: the API base is `https://tuner.pandora.com/services/json/`, and `PandoraApiClient` upgrades Pandora's `http://` stream and artwork URLs to https at the parse boundary. CI fails if the flag is re-enabled. |
 | `android:allowBackup` | `true` | Review backup rules to ensure no sensitive data is exposed unexpectedly. |
 
 ## CI audit checks (easy to hard)
@@ -165,19 +165,19 @@ scripts/exodus-audit.sh app/build/outputs/apk/release/app-release.apk exodus-rep
 
 ## Toolchain pins (AI Studio publish container)
 
-The publish container, not the newest available release, decides what this
-project may build with. It runs a pre-installed Gradle 9.3.1 and ignores
-`gradle-wrapper.properties`, and it only has the `android-36` and `android-36.1`
-platform packages installed. A dependency whose AAR metadata requires
-`compileSdk 37` therefore cannot be published, however green the build looks
-locally or in CI.
+The build container, not the newest available release, decides what this
+project may build with. It runs a pre-installed Gradle 9.3.1 (with JDK 21) and
+ignores `gradle-wrapper.properties`, and it has `android-36`, `android-36.1`,
+and `android-37.0` (with `build-tools 37.0.0`) installed. AGP 9.1.1 supports
+`compileSdk 37`, while AGP 9.2+ requires Gradle 9.4+. Confirm with a real
+Publish run if Publish uses a separate runner image.
 
 | Pinned | Value | Why |
 |---|---|---|
 | Gradle | 9.3.1 | Container's pre-installed Gradle; AGP 9.2+ needs 9.4+ |
-| `compileSdk` | 36.1 | Highest platform package in the container |
-| `targetSdk` | 36 | Must not exceed the platform the container compiles against |
-| AGP | 9.1.x | Newer AGP requires a newer Gradle than the container runs |
+| `compileSdk` | 37 | Android 17 platform (`android-37.0`) installed in the container |
+| `targetSdk` | 37 | Matches `compileSdk 37` |
+| AGP | 9.1.x | Minimum line for `compileSdk 37`; newer AGP requires a newer Gradle than the container runs |
 
 `scripts/verify-ai-studio-pins.sh` asserts the first three, and the `pin-guard`
 CI job runs it on every pull request. CI honors the wrapper and installs
@@ -204,13 +204,11 @@ and the upgrade procedure. Each is pinned in `renovate.json` with the observed
 failure recorded. Do not bump any of them individually to quiet lint.
 
 - **Gradle / AGP**: Gradle 9.9.3 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves.
-- **AndroidX**: Compose BOM (max 2026.07.x), `activity-compose` (max 1.13.x), `core-ktx` (max 1.18.x), and `lifecycle` (max 2.10.x) are each capped below the release that requires `compileSdk 37`.
-- **OkHttp 4.12.1 → 5.x**: a major migration in its own right, and OkHttp 5.5.0+ (okhttp-android) requires `compileSdk 37`; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x.
-- **Robolectric 4.18.1**: held at 4.17, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
+- **OkHttp 4.12.1 → 5.x**: a major migration in its own right; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x.
+- **Robolectric 4.18.1**: held on offline `@Config(sdk = [34])` tests, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
 
 ### Intentional / review-required
 - **Widget layout warnings**: `NestedWeights` and `UseCompoundDrawables` in both widget layouts are intentionally accepted. RemoteViews supports only a restricted view whitelist (no `Space` or flexbox), and the per-theme music-icon tint needs a separate `ImageView`. They carry narrow `tools:ignore` annotations with justification; do not refactor without verifying widget rendering on small sizes.
-- **`OldTargetApi` (`targetSdk = 36`)**: expected, not a backlog item. 37 requires `compileSdk 37`, which the publish container does not ship. Do not bump it to silence the warning; `scripts/verify-ai-studio-pins.sh` fails if it drifts.
 - **`IconLauncherShape`**: if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
 - **MobSF**: add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.
 

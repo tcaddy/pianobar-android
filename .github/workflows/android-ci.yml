@@ -57,9 +57,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          # compileSdk is 36.1 (see app/build.gradle.kts), AGP 9.1.1 defaults to
-          # build-tools 36.0.0.
-          packages: "platform-tools platforms;android-36.1 build-tools;36.0.0"
+          # compileSdk is 37 (see app/build.gradle.kts), with build-tools 37.0.0.
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
@@ -124,7 +123,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          packages: "platform-tools platforms;android-36.1 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
@@ -213,7 +212,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          packages: "platform-tools platforms;android-36.1 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
@@ -259,7 +258,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          packages: "platform-tools build-tools;36.0.0"
+          packages: "platform-tools build-tools;37.0.0"
 
       - name: Download built APKs
         uses: actions/download-artifact@v8.0.2

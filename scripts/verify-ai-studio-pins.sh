@@ -6,8 +6,8 @@
 set -euo pipefail
 
 EXPECTED_GRADLE="9.3.1"
-EXPECTED_COMPILE_SDK="36.1"
-EXPECTED_TARGET_SDK="36"
+EXPECTED_COMPILE_SDK="37"
+EXPECTED_TARGET_SDK="37"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WRAPPER="$ROOT_DIR/gradle/wrapper/gradle-wrapper.properties"
