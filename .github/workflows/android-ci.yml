@@ -340,7 +340,7 @@ jobs:
           echo "Reusing Android CI run $reuse_id for commit $GITHUB_SHA"
           while :; do
             read -r status conclusion < <(gh run view "$reuse_id" --json status,conclusion \
-              --jq '"\(.status) \(.conclusion // \"\")"')
+              --jq '"\(.status) \(.conclusion // "")"')
             if [ "$status" = "completed" ]; then break; fi
             sleep 15
           done
