@@ -32,9 +32,14 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
   - Built-in timer controls in Settings (presets: 15m, 30m, 45m, 60m) and via CLI (`sleep` or `sleep <minutes>`).
   - Automatically stops playback when the timer expires.
 - **Background Media Playback**:
-  - Foreground media service (`mediaPlayback`) with Android `MediaSessionCompat` integration.
-  - Lockscreen & notification drawer media controls (Play/Pause, Skip).
+  - Foreground media service (`mediaPlayback`) with Android `MediaSession` integration.
+  - Lockscreen & notification drawer media controls (Play/Pause, Skip Next, Close).
   - Audio focus management for phone calls and headphone disconnects.
+- **Homescreen Widget**:
+  - Now-playing info with artwork and Play/Pause, Skip Next, and Close controls.
+- **Android Auto**:
+  - Browse and pick Pandora stations from the car display.
+  - Voice search picks a station by name or genre.
 - **Secure Enclave Credential Storage**:
   - Hardware-isolated encryption using Android KeyStore (AES-256 GCM) for secure credential persistence on device.
 

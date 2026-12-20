@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,11 +13,14 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
 import android.media.AudioManager
+import android.media.MediaDescription
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
-import android.os.IBinder
+import android.os.Bundle
+import android.media.browse.MediaBrowser
+import android.service.media.MediaBrowserService
 import android.util.Log
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
@@ -42,7 +44,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PianobarPlaybackService : Service() {
+class PianobarPlaybackService : MediaBrowserService() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var mediaSession: MediaSession? = null
@@ -83,6 +85,7 @@ class PianobarPlaybackService : Service() {
         const val ACTION_TOGGLE = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_TOGGLE"
         const val ACTION_NEXT = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_NEXT"
         const val ACTION_STOP = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_STOP"
+        const val BROWSER_ROOT_ID = "root"
 
         fun start(context: Context) {
             val intent = Intent(context, PianobarPlaybackService::class.java).apply {
@@ -171,9 +174,53 @@ class PianobarPlaybackService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
+
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    val station = playerManager.stations.value.firstOrNull { it.id == mediaId } ?: return
+                    playerManager.selectStation(station, autoPlay = true)
+                }
+
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+                    val term = query?.trim().orEmpty()
+                    if (term.isEmpty()) return
+                    val station = playerManager.stations.value.firstOrNull {
+                        it.name.contains(term, ignoreCase = true) ||
+                            it.genre.contains(term, ignoreCase = true)
+                    } ?: return
+                    playerManager.selectStation(station, autoPlay = true)
+                }
             })
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             isActive = true
+        }
+        sessionToken = mediaSession?.sessionToken
+    }
+
+    override fun onGetRoot(
+        clientPackageName: String,
+        clientUid: Int,
+        rootHints: Bundle?
+    ): BrowserRoot = BrowserRoot(BROWSER_ROOT_ID, null)
+
+    override fun onLoadChildren(
+        parentId: String,
+        result: Result<MutableList<MediaBrowser.MediaItem>>
+    ) {
+        result.sendResult(browserChildren(parentId).toMutableList())
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun browserChildren(parentId: String): List<MediaBrowser.MediaItem> {
+        if (parentId != BROWSER_ROOT_ID) return emptyList()
+        return playerManager.stations.value.map { station ->
+            MediaBrowser.MediaItem(
+                MediaDescription.Builder()
+                    .setMediaId(station.id)
+                    .setTitle(station.name)
+                    .setSubtitle(station.genre)
+                    .build(),
+                MediaBrowser.MediaItem.FLAG_BROWSABLE
+            )
         }
     }
 
@@ -561,8 +608,6 @@ class PianobarPlaybackService : Service() {
         playerManager.onServiceDestroyed()
         super.onDestroy()
     }
-
-    override fun onBind(intent: Intent?): IBinder? = null
 
     @androidx.annotation.VisibleForTesting
     internal fun getMediaMetadataForTesting(): MediaMetadata? =
