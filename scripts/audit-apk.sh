@@ -161,6 +161,8 @@ fi
 ALLOWED_EXPORTED=(
   "activity:${APP_ID}.MainActivity"
   "receiver:${APP_ID}.widget.PianobarWidgetProvider"
+  # Android Auto must bind to the MediaBrowserService.
+  "service:${APP_ID}.service.PianobarPlaybackService"
   # AndroidX ProfileInstaller; may be merged by AGP/Jetpack. Exported with DUMP permission.
   "receiver:androidx.profileinstaller.ProfileInstallReceiver"
 )
@@ -227,6 +229,11 @@ if [[ -n "$exported_components" ]]; then
     pass_msg "Expected exported widget receiver present"
   else
     fail_msg "Expected exported widget receiver missing: ${APP_ID}.widget.PianobarWidgetProvider"
+  fi
+  if printf '%s\n' "$exported_components" | grep -q "service	${APP_ID}.service.PianobarPlaybackService"; then
+    pass_msg "Expected exported playback service present"
+  else
+    fail_msg "Expected exported playback service missing: ${APP_ID}.service.PianobarPlaybackService"
   fi
 else
   warn_msg "Could not parse exported components via XML; falling back to heuristic"
