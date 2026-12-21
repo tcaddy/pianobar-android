@@ -38,6 +38,7 @@ import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarThemes
 import com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -601,6 +602,7 @@ class PianobarPlaybackService : MediaBrowserService() {
 
     override fun onDestroy() {
         isRunning = false
+        serviceScope.cancel()
         artworkFetchJob?.cancel()
         artworkFetchJob = null
         unregisterBecomingNoisyReceiver()

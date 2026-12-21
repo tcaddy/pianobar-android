@@ -36,6 +36,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 
@@ -124,6 +126,22 @@ class PianobarPlaybackServiceTest {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray()
+    }
+
+    @Test
+    fun destroy_cancelsServiceScope() {
+        val service = startService()
+        val scopeField = PianobarPlaybackService::class.java.getDeclaredField("serviceScope").apply {
+            isAccessible = true
+        }
+        val scope = scopeField.get(service) as CoroutineScope
+        assertTrue("Service scope must be active while the service runs", scope.isActive)
+
+        controller?.destroy()
+        controller = null
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("Service scope must be cancelled in onDestroy", scope.isActive)
     }
 
     @Test
