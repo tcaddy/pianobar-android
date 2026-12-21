@@ -21,7 +21,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | R1 | Any app can bind to the service and control playback | High | done |
 | R2 | Media play button stops working after the process dies | High | done |
 | R3 | Backup conflicts with Keystore encryption | High | done |
-| R4 | Android Auto gaps beyond what is built | Medium | open |
+| R4 | Android Auto gaps beyond what is built | Medium | done |
 | R5 | Sleep timer lives only in memory | Medium | done |
 | R6 | No `setSessionActivity()` on the MediaSession | Low | done |
 | R7 | Notification permission flow has no explanation or recovery | Low | done |
@@ -142,7 +142,7 @@ the change and passes after it. I did not run a backup/restore on a device.
 ## R4: Android Auto gaps beyond what is built
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `PianobarPlaybackService.onGetRoot` and `onLoadChildren` return a
 flat station list with no sign-in message. `onPlayFromSearch` only checks
 `playerManager.stations.value`, which is empty on a cold start or before login.
@@ -161,7 +161,17 @@ helps.
 **Verification:** Test on a head unit or the Desktop Head Unit: logged out,
 logged in, cold start, voice search, typed search.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/android-auto-search`. The car list now shows a
+"Sign in to Pandora" item when logged out. Tapping it opens the app on the
+phone. The list refreshes with `notifyChildrenChanged` when stations load or
+the login state changes, so a cold start updates after login. Search now waits
+up to 5 seconds for stations to load on a cold start. Search matches station
+name or genre. Note: this app uses the platform `MediaBrowserService`, which
+has no `onSearch` method. Search reaches the app through
+`onPlayFromSearch`, so no `onSearch` override was added. New tests in
+`AndroidAutoMediaBrowserTest` check the sign-in hint, the hint tap, the hint
+hidden state, and name and genre search. I did not test on a device, head unit
+or Desktop Head Unit.
 
 ---
 
