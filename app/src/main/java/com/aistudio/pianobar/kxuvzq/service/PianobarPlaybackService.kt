@@ -30,6 +30,7 @@ import coil.request.SuccessResult
 import com.aistudio.pianobar.kxuvzq.MainActivity
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
+import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopPalette
@@ -42,8 +43,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class PianobarPlaybackService : MediaBrowserService() {
 
@@ -89,7 +94,9 @@ class PianobarPlaybackService : MediaBrowserService() {
         const val ACTION_NEXT = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_NEXT"
         const val ACTION_STOP = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_STOP"
         const val BROWSER_ROOT_ID = "root"
+        const val SIGN_IN_HINT_ID = "sign_in_hint"
         const val ANDROID_AUTO_CLIENT_PACKAGE = "com.google.android.projection.gearhead"
+        private const val STATION_LOAD_WAIT_MS = 5_000L
 
         fun start(context: Context) {
             val intent = Intent(context, PianobarPlaybackService::class.java).apply {
@@ -121,6 +128,15 @@ class PianobarPlaybackService : MediaBrowserService() {
                 syncArtworkAndMetadata(state)
                 updateMediaSessionPlaybackState(state)
                 updateNotification(state)
+            }
+        }
+        // Refresh the car list when stations load or the login state changes.
+        serviceScope.launch {
+            playerManager.stations.collect { notifyChildrenChanged(BROWSER_ROOT_ID) }
+        }
+        serviceScope.launch {
+            playerManager.state.map { it.isUserLoggedIn }.distinctUntilChanged().collect {
+                notifyChildrenChanged(BROWSER_ROOT_ID)
             }
         }
     }
@@ -194,6 +210,14 @@ class PianobarPlaybackService : MediaBrowserService() {
                 }
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    if (mediaId == SIGN_IN_HINT_ID) {
+                        try {
+                            openAppPendingIntent().send()
+                        } catch (e: Exception) {
+                            Log.w("PianobarService", "Could not open app from sign-in hint: ${e.message}")
+                        }
+                        return
+                    }
                     val station = playerManager.stations.value.firstOrNull { it.id == mediaId } ?: return
                     playerManager.selectStation(station, autoPlay = true)
                 }
@@ -201,11 +225,10 @@ class PianobarPlaybackService : MediaBrowserService() {
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) {
                     val term = query?.trim().orEmpty()
                     if (term.isEmpty()) return
-                    val station = playerManager.stations.value.firstOrNull {
-                        it.name.contains(term, ignoreCase = true) ||
-                            it.genre.contains(term, ignoreCase = true)
-                    } ?: return
-                    playerManager.selectStation(station, autoPlay = true)
+                    serviceScope.launch {
+                        val station = searchStations(term, awaitStationsForSearch()).firstOrNull()
+                        if (station != null) playerManager.selectStation(station, autoPlay = true)
+                    }
                 }
             })
             val mediaButtonReceiver = PendingIntent.getBroadcast(
@@ -246,16 +269,47 @@ class PianobarPlaybackService : MediaBrowserService() {
     @androidx.annotation.VisibleForTesting
     internal fun browserChildren(parentId: String): List<MediaBrowser.MediaItem> {
         if (parentId != BROWSER_ROOT_ID) return emptyList()
-        return playerManager.stations.value.map { station ->
-            MediaBrowser.MediaItem(
+        if (!playerManager.state.value.isUserLoggedIn) {
+            val hint = MediaBrowser.MediaItem(
                 MediaDescription.Builder()
-                    .setMediaId(station.id)
-                    .setTitle(station.name)
-                    .setSubtitle(station.genre)
+                    .setMediaId(SIGN_IN_HINT_ID)
+                    .setTitle(getString(R.string.login_title))
+                    .setSubtitle(getString(R.string.auto_sign_in_subtitle))
                     .build(),
                 MediaBrowser.MediaItem.FLAG_PLAYABLE
             )
+            return listOf(hint)
         }
+        return playerManager.stations.value.map { stationItem(it) }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun searchStations(
+        query: String,
+        stations: List<Station> = playerManager.stations.value
+    ): List<Station> = stations.filter { matchesStation(it, query) }
+
+    private fun matchesStation(station: Station, query: String): Boolean =
+        station.name.contains(query, ignoreCase = true) ||
+            station.genre.contains(query, ignoreCase = true)
+
+    private fun stationItem(station: Station): MediaBrowser.MediaItem = MediaBrowser.MediaItem(
+        MediaDescription.Builder()
+            .setMediaId(station.id)
+            .setTitle(station.name)
+            .setSubtitle(station.genre)
+            .build(),
+        MediaBrowser.MediaItem.FLAG_PLAYABLE
+    )
+
+    // Stations load in the background after login; wait a short time on a cold start.
+    private suspend fun awaitStationsForSearch(): List<Station> {
+        if (playerManager.stations.value.isEmpty() && playerManager.state.value.isUserLoggedIn) {
+            withTimeoutOrNull(STATION_LOAD_WAIT_MS) {
+                playerManager.stations.first { it.isNotEmpty() }
+            }
+        }
+        return playerManager.stations.value
     }
 
     private fun syncArtworkAndMetadata(state: PlayerState) {
