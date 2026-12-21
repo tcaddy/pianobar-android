@@ -45,7 +45,7 @@ CI inspects the merged manifest and fails on unexpected exported components. For
 |---|---|---|
 | `android:debuggable` (release APK) | Should be `false` | CI checks release APK is not debuggable. |
 | `android:usesCleartextTraffic` | Not set (cleartext denied) | `targetSdk 37` denies cleartext by default and the manifest does not opt in. Every endpoint is https: the API base is `https://tuner.pandora.com/services/json/`, and `PandoraApiClient` upgrades Pandora's `http://` stream and artwork URLs to https at the parse boundary. CI fails if the flag is re-enabled. |
-| `android:allowBackup` | `true` | Review backup rules to ensure no sensitive data is exposed unexpectedly. |
+| `android:allowBackup` | `false` | Backup is off. The Keystore key is per device and is not backed up, so a restored login could not decrypt its stored secret. CI fails if the flag is enabled. |
 
 ## CI audit checks (easy to hard)
 
@@ -83,7 +83,7 @@ scripts/audit-apk.sh app/build/outputs/apk/release/app-release.apk
 - Exact permission allowlist matches the expected app permissions, including the app-scoped `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` injected by modern Android/AGP.
 - Release APK is not debuggable; fails if `android:debuggable` is set.
 - Exported components are checked against an allowlist; expected app components are `MainActivity`, `PianobarWidgetProvider`, and `PianobarPlaybackService`. Reviewed dependency-merged components (currently `androidx.profileinstaller.ProfileInstallReceiver`) are allowed only when explicitly documented.
-- Fails if `usesCleartextTraffic` is enabled (the app only talks https); reports backup flags for review.
+- Fails if `usesCleartextTraffic` is enabled (the app only talks https) or `allowBackup` is true (a restored login cannot decrypt its Keystore-protected secret).
 
 The two hard gates match both manifest formats the script can obtain: `apkanalyzer manifest print` emits XML (`android:debuggable="true"`), while the `aapt2 dump xmltree` fallback renders booleans as raw ints (`(type 0x12)0xffffffff`). A pattern that only matches the literal `true` passes silently whenever the fallback dumper supplies the manifest, so both gates accept either form.
 

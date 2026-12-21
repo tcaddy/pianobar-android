@@ -250,9 +250,11 @@ else
   pass_msg "Cleartext traffic is disabled"
 fi
 
-# Backup flags - informational
+# Backup must stay off: the Keystore key is per device and cannot be restored.
 if printf '%s\n' "$manifest" | grep -Eq 'allowBackup(="true"|[^=]*0xffffffff)'; then
-  echo "INFO: android:allowBackup is true (review backup rules/data exposure)"
+  fail_msg "android:allowBackup is true; backup conflicts with Keystore-encrypted login (see TRUST_AUDIT.md)"
+else
+  pass_msg "Backup is disabled"
 fi
 
 echo

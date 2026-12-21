@@ -20,7 +20,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | --- | --- | --- | --- |
 | R1 | Any app can bind to the service and control playback | High | open |
 | R2 | Media play button stops working after the process dies | High | open |
-| R3 | Backup conflicts with Keystore encryption | High | open |
+| R3 | Backup conflicts with Keystore encryption | High | done |
 | R4 | Android Auto gaps beyond what is built | Medium | open |
 | R5 | Sleep timer lives only in memory | Medium | open |
 | R6 | No `setSessionActivity()` on the MediaSession | Low | done |
@@ -88,7 +88,7 @@ controls. Playback starts.
 ## R3: Backup conflicts with Keystore encryption
 
 **Priority:** High
-**Status:** open
+**Status:** done
 **Evidence:** `AndroidManifest.xml` sets `android:allowBackup="true"`.
 `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` are empty
 templates. `PianobarPreferences` stores `key_pandora_username`,
@@ -112,7 +112,12 @@ rule files if you keep backup on. Update `TRUST_AUDIT.md` if the flag changes.
 failure in a test. The app asks you to sign in and does not loop on a bad
 password.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/disable-backup-keystore-conflict`.
+`android:allowBackup` is now `false`, and the empty backup rule files are
+removed. `scripts/audit-apk.sh` now fails if backup is turned on again, and
+`TRUST_AUDIT.md` is updated. New Robolectric test
+`ManifestBackupTest.backupIsDisabledToProtectKeystoreCredentials` failed before
+the change and passes after it. I did not run a backup/restore on a device.
 
 ---
 
