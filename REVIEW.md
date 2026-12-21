@@ -1,0 +1,280 @@
+# Review backlog: gaps found outside Android Auto
+
+Source: code review on 2026-12-21. I read the manifest, playback service, player
+manager, widget, preferences, backup rules and CI. I did not run the app or an
+Android Auto head unit.
+
+## How to use this file
+
+- Each item has an ID (`R1`, `R2`, ...). Work on one item per session if you want.
+- Set `Status:` to `open`, `in progress`, `done`, or `wontfix`.
+- Change `Status:` only when the item is done or you decide to skip it.
+- Keep the evidence line. It says where the problem is.
+- Add a short note under `Result:` when an item is done or skipped.
+
+Status values: `open` (not started), `in progress`, `done`, `wontfix`.
+
+## Summary
+
+| ID | Item | Priority | Status |
+| --- | --- | --- | --- |
+| R1 | Any app can bind to the service and control playback | High | open |
+| R2 | Media play button stops working after the process dies | High | open |
+| R3 | Backup conflicts with Keystore encryption | High | open |
+| R4 | Android Auto gaps beyond what is built | Medium | open |
+| R5 | Sleep timer lives only in memory | Medium | open |
+| R6 | No `setSessionActivity()` on the MediaSession | Low | open |
+| R7 | Notification permission flow has no explanation or recovery | Low | open |
+| R8 | English only, and most text is hard-coded | Low | open |
+| R9 | No on-device tests for service, widget or car flow | Low | open |
+| R10 | Service scope is not cancelled in `onDestroy` | Low | done |
+
+---
+
+## R1: Any app can bind to the service and control playback
+
+**Priority:** High
+**Status:** open
+**Evidence:** `app/src/main/AndroidManifest.xml` declares
+`.service.PianobarPlaybackService` with `android:exported="true"`.
+`PianobarPlaybackService.onGetRoot` ignores `clientPackageName` and always
+returns the root. `onStartCommand` accepts `ACTION_PLAY`, `ACTION_TOGGLE`,
+`ACTION_NEXT`, `ACTION_STOP` from any caller.
+
+**Why it matters:** Any app on the phone can bind to the service, read your
+station list, play a station, or stop playback.
+
+**Suggested fix:**
+- In `onGetRoot`, return `null` unless `clientPackageName` is the app package or
+  the Android Auto package (`com.google.android.projection.gearhead`).
+- Check the caller on service intents, for example with a signature permission
+  or an explicit allowlist.
+- Update `TRUST_AUDIT.md` and `scripts/audit-apk.sh` if a permission is added.
+
+**Watch out:** Android Auto and Bluetooth/system media clients must still work.
+Check the allowlist on a device.
+
+**Verification:** A test app that binds to the service gets `null` from
+`onGetRoot`. Android Auto still shows stations. Lockscreen and notification
+controls still work.
+
+**Result:** _empty_
+
+---
+
+## R2: Media play button stops working after the process dies
+
+**Priority:** High
+**Status:** open
+**Evidence:** `app/src/main/AndroidManifest.xml` has no `MediaButtonReceiver`.
+`PianobarPlaybackService.initMediaSession()` has no
+`setMediaButtonReceiver()`.
+
+**Why it matters:** When the service is alive, the MediaSession receives media
+buttons. After the process is killed, a play press from a headset, car, or
+Bluetooth device has no receiver and does nothing.
+
+**Suggested fix:** Add a `MediaButtonReceiver` (or a small receiver that calls
+`PianobarPlaybackService.start`) and register it on the MediaSession. Check the
+manifest audit allowlist for the new receiver.
+
+**Verification:** Kill the app. Press play on a Bluetooth headset or car
+controls. Playback starts.
+
+**Result:** _empty_
+
+---
+
+## R3: Backup conflicts with Keystore encryption
+
+**Priority:** High
+**Status:** open
+**Evidence:** `AndroidManifest.xml` sets `android:allowBackup="true"`.
+`res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` are empty
+templates. `PianobarPreferences` stores `key_pandora_username`,
+`key_pandora_enclave_secret` and `key_is_logged_in` in shared preferences.
+`SecureEnclaveKeyStore.decrypt()` returns `""` when decryption fails.
+`TRUST_AUDIT.md` already lists this as a review item.
+
+**Why it matters:** The backup copies the username and the encrypted password.
+The Keystore key is per device and is not backed up. After a restore to a new
+phone, the app thinks you are signed in, but the password is empty.
+
+**Suggested fix:** Pick one:
+- Set `android:allowBackup="false"`, or
+- Exclude `pianobar_prefs` in the backup rules, or
+- Clear the stored login if decryption fails and ask the user to sign in again.
+
+**Watch out:** `android:dataExtractionRules` applies on Android 12+. Update both
+rule files if you keep backup on. Update `TRUST_AUDIT.md` if the flag changes.
+
+**Verification:** Back up and restore to another device, or force the decrypt
+failure in a test. The app asks you to sign in and does not loop on a bad
+password.
+
+**Result:** _empty_
+
+---
+
+## R4: Android Auto gaps beyond what is built
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PianobarPlaybackService.onGetRoot` and `onLoadChildren` return a
+flat station list with no sign-in message. `onPlayFromSearch` only checks
+`playerManager.stations.value`, which is empty on a cold start or before login.
+`onSearch` is not overridden.
+
+**Why it matters:**
+- Before login, the car screen shows an empty list with no hint.
+- Voice search finds nothing when stations are not loaded yet.
+- Typing a search in the car UI has no backend.
+- There is no "recent" or category grouping.
+
+**Suggested fix:** Add a sign-in hint item, load stations on
+`onPlayFromSearch`/`onSearch`, and override `onSearch`. Group stations if it
+helps.
+
+**Verification:** Test on a head unit or the Desktop Head Unit: logged out,
+logged in, cold start, voice search, typed search.
+
+**Result:** _empty_
+
+---
+
+## R5: Sleep timer lives only in memory
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PianobarPlayerManager.startSleepTimer()` runs a coroutine in the
+process scope. No state is persisted.
+
+**Why it matters:** If Android kills the process while playback is paused, the
+timer is lost. The foreground service protects the timer while music plays, but
+not after a long pause in the background.
+
+**Suggested fix:** Persist the end time, or use `AlarmManager`. Restore or cancel
+the timer on app start.
+
+**Verification:** Start a short timer. Pause playback. Kill the process. Reopen
+the app. The timer is restored or cleanly cancelled.
+
+**Result:** _empty_
+
+---
+
+## R6: No `setSessionActivity()` on the MediaSession
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `PianobarPlaybackService.initMediaSession()` sets a callback, flags
+and `isActive`. It does not call `setSessionActivity()`. The notification has
+its own `contentIntent`.
+
+**Why it matters:** Tapping the media card on the lockscreen or quick settings
+may not open the app, even though tapping the notification works.
+
+**First step:** Check the behavior on a device. If the card does not open the
+app, add `setSessionActivity()` with the same `PendingIntent` as the
+notification.
+
+**Verification:** Tap the lockscreen media card and the quick settings media
+card. The app opens.
+
+**Result:** _empty_
+
+---
+
+## R7: Notification permission flow has no explanation or recovery
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `MainActivity.onCreate` requests `POST_NOTIFICATIONS` on first
+frame with no text that explains why. The result callback is empty.
+
+**Why it matters:** A user who denies twice cannot turn notifications back on
+from inside the app. Playback controls then hide on Android 13+.
+
+**Suggested fix:** Request permission at a clear moment (for example on first
+play), explain the reason, and add a Settings link to the system notification
+settings when the permission is denied.
+
+**Verification:** Fresh install: deny twice. Find a path in Settings to turn
+notifications on.
+
+**Result:** _empty_
+
+---
+
+## R8: English only, and most text is hard-coded
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `res/values/strings.xml` has only English widget and notification
+strings. Many Compose labels and `contentDescription` values are string
+literals in `app/src/main/java/.../ui/`.
+
+**Why it matters:** The app cannot be translated. Per-app language support does
+not exist.
+
+**Suggested fix:** Move user-facing strings to `strings.xml`. Add
+`locales_config.xml` only if translations are added.
+
+**Watch out:** Keep the existing English text the same. UI tests may match it.
+
+**Verification:** Move one screen's strings, run the unit tests, and confirm
+the text is unchanged.
+
+**Result:** _empty_
+
+---
+
+## R9: No on-device tests for service, widget or car flow
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `app/src/androidTest/` only contains
+`ExampleInstrumentedTest.kt`. The Android Auto test and service tests run on
+the JVM with Robolectric.
+
+**Why it matters:** The media notification, widget rendering and car browsing
+depend on the Android system and can break on a real device. JVM tests do not
+catch that.
+
+**Suggested fix:** Add a small instrumented test for service start, station
+browse, and one widget update. Keep it small so CI stays reliable.
+
+**Verification:** Run the test on an emulator or device.
+
+**Result:** _empty_
+
+---
+
+## R10: Service scope is not cancelled in `onDestroy`
+
+**Priority:** Low
+**Status:** done
+**Evidence:** `PianobarPlaybackService.onCreate` creates `serviceScope`. The
+service overrides `onDestroy` but does not call `serviceScope.cancel()`.
+
+**Why it matters:** The collector and any pending jobs stay alive after the
+service is destroyed. It is a small leak and not visible to the user.
+
+**Suggested fix:** Call `serviceScope.cancel()` in `onDestroy`.
+
+**Verification:** The existing unit tests still pass. No new crash appears in
+the service tests.
+
+**Result:** Fixed in branch `fix/cancel-service-scope-on-destroy`.
+`onDestroy` now calls `serviceScope.cancel()`. New test
+`PianobarPlaybackServiceTest.destroy_cancelsServiceScope` failed before the
+fix and passes after it.
+
+---
+
+## Not gaps (likely intentional)
+
+- No Chromecast support.
+- No offline downloads.
+- No equalizer.
+- No Play Store data-safety listing (releases go through GitHub).
