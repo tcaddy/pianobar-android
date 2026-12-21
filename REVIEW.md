@@ -18,7 +18,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 
 | ID | Item | Priority | Status |
 | --- | --- | --- | --- |
-| R1 | Any app can bind to the service and control playback | High | open |
+| R1 | Any app can bind to the service and control playback | High | done |
 | R2 | Media play button stops working after the process dies | High | done |
 | R3 | Backup conflicts with Keystore encryption | High | done |
 | R4 | Android Auto gaps beyond what is built | Medium | open |
@@ -34,7 +34,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 ## R1: Any app can bind to the service and control playback
 
 **Priority:** High
-**Status:** open
+**Status:** done
 **Evidence:** `app/src/main/AndroidManifest.xml` declares
 `.service.PianobarPlaybackService` with `android:exported="true"`.
 `PianobarPlaybackService.onGetRoot` ignores `clientPackageName` and always
@@ -58,7 +58,18 @@ Check the allowlist on a device.
 `onGetRoot`. Android Auto still shows stations. Lockscreen and notification
 controls still work.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/restrict-service-callers`. `onGetRoot` now
+returns `null` unless the client package is this app or
+`com.google.android.projection.gearhead`. The exported service no longer
+acts on playback control actions in `onStartCommand`. Notification and widget
+control buttons now go to `PianobarControlReceiver`, a new receiver with
+`exported="false"`. The widget provider no longer handles control actions from
+its public `onReceive`. New tests in `AndroidAutoMediaBrowserTest` and
+`PianobarPlaybackServiceTest` check the browser allowlist, the private
+receiver, and that the service ignores control actions. Widget tests now send
+controls to the receiver. `TRUST_AUDIT.md` is updated; no permission was added,
+so `scripts/audit-apk.sh` is unchanged. I did not test on a device or Android
+Auto head unit. I did not run a test app that binds to the service.
 
 ---
 

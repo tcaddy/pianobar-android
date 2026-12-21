@@ -42,6 +42,10 @@
         </receiver>
 
         <receiver
+            android:name=".service.PianobarControlReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.PianobarWidgetProvider"
             android:exported="true"
             android:label="@string/widget_label">

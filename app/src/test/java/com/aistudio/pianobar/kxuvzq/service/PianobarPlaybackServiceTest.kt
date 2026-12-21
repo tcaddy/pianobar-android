@@ -2,6 +2,7 @@ package com.aistudio.pianobar.kxuvzq.service
 
 import android.app.Application
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -146,6 +147,50 @@ class PianobarPlaybackServiceTest {
     }
 
     @Test
+    fun manifest_controlReceiverIsNotExported() {
+        val info = app.packageManager.getReceiverInfo(
+            ComponentName(app, PianobarControlReceiver::class.java),
+            0
+        )
+        assertFalse("Playback control receiver must stay private to the app", info.exported)
+    }
+
+    @Test
+    fun startCommand_ignoresPlaybackControlActionsSentToExportedService() {
+        val t1 = sampleTrack("t-keep", "Song One", "Artist One")
+        val t2 = sampleTrack("t-skip", "Song Two", "Artist Two")
+        playerManager.setStateForTesting {
+            PlayerState(
+                currentStation = sampleStation(),
+                currentTrack = t1,
+                isPlaying = true,
+                isUserLoggedIn = true
+            )
+        }
+        playerManager.enqueueTracksForTesting("station-svc", listOf(t2))
+
+        val service = startService()
+        val actions = listOf(
+            PianobarPlaybackService.ACTION_PLAY,
+            PianobarPlaybackService.ACTION_PAUSE,
+            PianobarPlaybackService.ACTION_TOGGLE,
+            PianobarPlaybackService.ACTION_NEXT,
+            PianobarPlaybackService.ACTION_STOP
+        )
+        actions.forEach { action ->
+            service.onStartCommand(
+                Intent(app, PianobarPlaybackService::class.java).setAction(action),
+                0,
+                0
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        assertTrue("Playback must keep running", playerManager.state.value.isPlaying)
+        assertEquals("t-keep", playerManager.state.value.currentTrack?.id)
+    }
+
+    @Test
     fun mediaSession_opensAppWhenMediaCardIsTapped() {
         val service = startService()
         val sessionActivity = service.getSessionActivityForTesting()
@@ -189,6 +234,14 @@ class PianobarPlaybackServiceTest {
 
         val titles = actions.map { it.title.toString() }
         assertEquals(listOf("Pause (p)", "Skip (n)", "Close"), titles)
+        actions.forEach { action ->
+            val target = Shadows.shadowOf(action.actionIntent).getSavedIntent()
+            assertEquals(
+                "Notification actions must go to the private control receiver",
+                PianobarControlReceiver::class.java.name,
+                target.component?.className
+            )
+        }
         titles.forEach { label ->
             val lower = label.lowercase()
             assertFalse("Notification must never include Love (+): $label", lower.contains("love") || lower.contains("+"))
@@ -358,33 +411,30 @@ class PianobarPlaybackServiceTest {
         playerManager.enqueueTracksForTesting(station.id, listOf(t2, t3, t4, t5, t6))
 
         val service = startService()
-        service.onStartCommand(
-            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_PAUSE),
-            0,
-            0
+        val controlReceiver = PianobarControlReceiver()
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_PAUSE)
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertFalse(playerManager.state.value.isPlaying)
 
-        service.onStartCommand(
-            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_PLAY),
-            0,
-            0
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_PLAY)
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertTrue(playerManager.state.value.isPlaying || playerManager.state.value.isBuffering)
 
-        service.onStartCommand(
-            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_TOGGLE),
-            0,
-            0
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_TOGGLE)
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        service.onStartCommand(
-            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_NEXT),
-            0,
-            0
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_NEXT)
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals("cmd-2", playerManager.state.value.currentTrack?.id)
@@ -405,10 +455,9 @@ class PianobarPlaybackServiceTest {
         callback.onSeekTo(42_000L)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        service.onStartCommand(
-            Intent(app, PianobarPlaybackService::class.java).setAction(PianobarPlaybackService.ACTION_STOP),
-            0,
-            0
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_STOP)
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertFalse(playerManager.state.value.isPlaying)

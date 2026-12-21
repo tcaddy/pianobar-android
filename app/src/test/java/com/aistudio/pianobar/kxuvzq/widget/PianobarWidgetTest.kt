@@ -21,6 +21,8 @@ import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
+import com.aistudio.pianobar.kxuvzq.service.PianobarControlReceiver
+import com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarArtworkRenderer
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianobarThemes
 import org.junit.After
@@ -413,13 +415,19 @@ class PianobarWidgetTest {
         manager.logoutAccount()
         manager.setStateForTesting { PlayerState(isUserLoggedIn = false, isPlaying = false) }
 
-        val provider = PianobarWidgetProvider()
-        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_TOGGLE))
+        val controlReceiver = PianobarControlReceiver()
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_TOGGLE)
+        )
         val launchedToggle = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Logged-out toggle tap should launch MainActivity", launchedToggle)
         assertEquals(com.aistudio.pianobar.kxuvzq.MainActivity::class.java.name, launchedToggle.component?.className)
 
-        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_NEXT))
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_NEXT)
+        )
         val launchedNext = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Logged-out next tap should launch MainActivity", launchedNext)
         assertEquals(com.aistudio.pianobar.kxuvzq.MainActivity::class.java.name, launchedNext.component?.className)
@@ -445,15 +453,24 @@ class PianobarWidgetTest {
         }
         manager.enqueueTracksForTesting("st-w", listOf(t2))
 
-        val provider = PianobarWidgetProvider()
+        val controlReceiver = PianobarControlReceiver()
 
-        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_TOGGLE))
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_TOGGLE)
+        )
         assertTrue("Logged-in toggle should initiate playback/buffering", manager.state.value.isBuffering || manager.state.value.isPlaying)
 
-        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_NEXT))
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_NEXT)
+        )
         assertEquals("tw-2", manager.state.value.currentTrack?.id)
 
-        provider.onReceive(app, Intent(PianobarWidgetProvider.ACTION_WIDGET_STOP))
+        controlReceiver.onReceive(
+            app,
+            Intent(app, PianobarControlReceiver::class.java).setAction(PianobarPlaybackService.ACTION_STOP)
+        )
         assertFalse(manager.state.value.isPlaying)
         assertFalse(manager.state.value.isBuffering)
 
@@ -596,7 +613,7 @@ class PianobarWidgetTest {
         PianobarWidgetProvider.updateIfStateChanged(context, idleState)
         PianobarWidgetProvider.updateIfStateChanged(context, idleState)
 
-        provider.onReceive(context, Intent(PianobarWidgetProvider.ACTION_WIDGET_STOP))
+        provider.onReceive(context, Intent(PianobarPlaybackService.ACTION_STOP))
         assertNotNull(shadowWidgetManager.getViewFor(widgetId))
 
         manager.logoutAccount()

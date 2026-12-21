@@ -89,6 +89,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         const val ACTION_NEXT = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_NEXT"
         const val ACTION_STOP = "com.aistudio.pianobar.kxuvzq.pianobar.ACTION_STOP"
         const val BROWSER_ROOT_ID = "root"
+        const val ANDROID_AUTO_CLIENT_PACKAGE = "com.google.android.projection.gearhead"
 
         fun start(context: Context) {
             val intent = Intent(context, PianobarPlaybackService::class.java).apply {
@@ -227,7 +228,13 @@ class PianobarPlaybackService : MediaBrowserService() {
         clientPackageName: String,
         clientUid: Int,
         rootHints: Bundle?
-    ): BrowserRoot = BrowserRoot(BROWSER_ROOT_ID, null)
+    ): BrowserRoot? {
+        if (clientPackageName != packageName && clientPackageName != ANDROID_AUTO_CLIENT_PACKAGE) {
+            Log.w("PianobarService", "Rejected media browser bind from $clientPackageName")
+            return null
+        }
+        return BrowserRoot(BROWSER_ROOT_ID, null)
+    }
 
     override fun onLoadChildren(
         parentId: String,
@@ -452,19 +459,10 @@ class PianobarPlaybackService : MediaBrowserService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> {
-                startForegroundNotification()
-            }
-            ACTION_PLAY -> playerManager.play()
-            ACTION_PAUSE -> playerManager.pause()
-            ACTION_TOGGLE -> playerManager.togglePlayPause()
-            ACTION_NEXT -> playerManager.skipNext()
-            ACTION_STOP -> {
-                playerManager.pause()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
+        // This service is exported for Android Auto, so it only starts the notification.
+        // Playback controls arrive through the non-exported PianobarControlReceiver.
+        if (intent?.action == ACTION_START) {
+            startForegroundNotification()
         }
         return START_STICKY
     }
@@ -495,7 +493,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         val openAppPendingIntent = openAppPendingIntent()
 
         // Play / Pause toggle pending intent
-        val toggleIntent = Intent(this, PianobarPlaybackService::class.java).apply {
+        val toggleIntent = Intent(this, PianobarControlReceiver::class.java).apply {
             action = ACTION_TOGGLE
         }
         val togglePendingIntent = PendingIntent.getService(
@@ -506,7 +504,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         )
 
         // Skip next pending intent
-        val nextIntent = Intent(this, PianobarPlaybackService::class.java).apply {
+        val nextIntent = Intent(this, PianobarControlReceiver::class.java).apply {
             action = ACTION_NEXT
         }
         val nextPendingIntent = PendingIntent.getService(
@@ -517,7 +515,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         )
 
         // Stop / Close pending intent
-        val stopIntent = Intent(this, PianobarPlaybackService::class.java).apply {
+        val stopIntent = Intent(this, PianobarControlReceiver::class.java).apply {
             action = ACTION_STOP
         }
         val stopPendingIntent = PendingIntent.getService(
