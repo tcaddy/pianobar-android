@@ -219,7 +219,7 @@ class PianobarPlaybackService : MediaBrowserService() {
                     .setTitle(station.name)
                     .setSubtitle(station.genre)
                     .build(),
-                MediaBrowser.MediaItem.FLAG_BROWSABLE
+                MediaBrowser.MediaItem.FLAG_PLAYABLE
             )
         }
     }

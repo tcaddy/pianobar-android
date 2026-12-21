@@ -140,7 +140,7 @@ class AndroidAutoMediaBrowserTest {
         assertEquals(station.id, result[0].mediaId)
         assertEquals("Road Trip", result[0].description.title)
         assertTrue(
-            result[0].flags and android.media.browse.MediaBrowser.MediaItem.FLAG_BROWSABLE != 0
+            result[0].flags and android.media.browse.MediaBrowser.MediaItem.FLAG_PLAYABLE != 0
         )
         assertTrue(service.browserChildren("unknown-parent").isEmpty())
     }
