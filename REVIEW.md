@@ -23,7 +23,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | R3 | Backup conflicts with Keystore encryption | High | open |
 | R4 | Android Auto gaps beyond what is built | Medium | open |
 | R5 | Sleep timer lives only in memory | Medium | open |
-| R6 | No `setSessionActivity()` on the MediaSession | Low | open |
+| R6 | No `setSessionActivity()` on the MediaSession | Low | done |
 | R7 | Notification permission flow has no explanation or recovery | Low | open |
 | R8 | English only, and most text is hard-coded | Low | open |
 | R9 | No on-device tests for service, widget or car flow | Low | open |
@@ -166,7 +166,7 @@ the app. The timer is restored or cleanly cancelled.
 ## R6: No `setSessionActivity()` on the MediaSession
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `PianobarPlaybackService.initMediaSession()` sets a callback, flags
 and `isActive`. It does not call `setSessionActivity()`. The notification has
 its own `contentIntent`.
@@ -181,7 +181,11 @@ notification.
 **Verification:** Tap the lockscreen media card and the quick settings media
 card. The app opens.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/media-session-activity`.
+`initMediaSession` now calls `setSessionActivity()` with the same `PendingIntent`
+that the notification uses. New Robolectric test
+`PianobarPlaybackServiceTest.mediaSession_opensAppWhenMediaCardIsTapped`
+checks the session activity points to `MainActivity`. I did not test on a device.
 
 ---
 
