@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import com.aistudio.pianobar.kxuvzq.data.PianobarPreferences
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PlaylistCachePolicy
 import com.aistudio.pianobar.kxuvzq.model.Station
@@ -367,6 +368,40 @@ class PianobarPlayerActionsAndCommandsTest {
         assertEquals(1, engines[0].pauseCount)
         assertTrue(manager.state.value.logs.any { it.prefix == "[z]" && it.message.contains("Sleep timer expired") })
         manager.stopPlayback()
+    }
+
+    @Test
+    fun sleepTimer_persistsEndTimeAndRestoresAfterRestart() = runTest {
+        val nowMs = AtomicLong(1_700_000_000_000L)
+        val prefs = PianobarPreferences(context)
+        prefs.clearAccount()
+        prefs.sleepTimerEndAtMs = 0L
+        val api = PandoraApiClient(baseEndpoint = "http://127.0.0.1:1/services/json/")
+
+        val manager = createManager(this, apiClient = api, clockMs = { nowMs.get() })
+        manager.initialize(context)
+        manager.startSleepTimer(minutes = 10)
+        assertTrue(manager.state.value.isSleepTimerActive)
+        assertEquals(600L, manager.state.value.sleepTimerRemainingSeconds)
+        assertEquals(nowMs.get() + 600_000L, prefs.sleepTimerEndAtMs)
+
+        manager.cancelSleepTimer(notify = false)
+        assertEquals(0L, prefs.sleepTimerEndAtMs)
+
+        // Simulate a process restart 100 seconds before the timer ends
+        nowMs.addAndGet(500_000L)
+        prefs.sleepTimerEndAtMs = nowMs.get() + 100_000L
+        val restarted = createManager(this, apiClient = api, clockMs = { nowMs.get() })
+        restarted.initialize(context)
+        assertTrue(restarted.state.value.isSleepTimerActive)
+        assertEquals(100L, restarted.state.value.sleepTimerRemainingSeconds)
+
+        advanceTimeBy(100_000L)
+        runCurrent()
+        assertFalse(restarted.state.value.isSleepTimerActive)
+        assertEquals(0L, restarted.state.value.sleepTimerRemainingSeconds)
+        assertEquals(0L, prefs.sleepTimerEndAtMs)
+        restarted.stopPlayback()
     }
 
     @Test

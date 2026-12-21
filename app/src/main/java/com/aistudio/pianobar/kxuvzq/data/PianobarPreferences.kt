@@ -17,6 +17,7 @@ class PianobarPreferences(context: Context) {
         private const val KEY_BACKGROUND_STREAMING = "key_background_streaming"
         private const val KEY_LAST_STATION_ID = "key_last_station_id"
         private const val KEY_THEME_ID = "key_theme_id"
+        private const val KEY_SLEEP_TIMER_END_AT = "key_sleep_timer_end_at"
         private const val DEFAULT_THEME_ID = "midnight"
     }
 
@@ -61,6 +62,11 @@ class PianobarPreferences(context: Context) {
     var themeId: String
         get() = prefs.getString(KEY_THEME_ID, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID
         set(value) = prefs.edit { putString(KEY_THEME_ID, value) }
+
+    /** Wall-clock end time of the active sleep timer, or 0 when none is active. */
+    var sleepTimerEndAtMs: Long
+        get() = prefs.getLong(KEY_SLEEP_TIMER_END_AT, 0L)
+        set(value) = prefs.edit { putLong(KEY_SLEEP_TIMER_END_AT, value) }
 
     /**
      * Stores credentials with the secret password/token encrypted via hardware StrongBox/TEE.

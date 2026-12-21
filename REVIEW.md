@@ -22,7 +22,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | R2 | Media play button stops working after the process dies | High | done |
 | R3 | Backup conflicts with Keystore encryption | High | done |
 | R4 | Android Auto gaps beyond what is built | Medium | open |
-| R5 | Sleep timer lives only in memory | Medium | open |
+| R5 | Sleep timer lives only in memory | Medium | done |
 | R6 | No `setSessionActivity()` on the MediaSession | Low | done |
 | R7 | Notification permission flow has no explanation or recovery | Low | done |
 | R8 | English only, and most text is hard-coded | Low | done |
@@ -157,7 +157,7 @@ logged in, cold start, voice search, typed search.
 ## R5: Sleep timer lives only in memory
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `PianobarPlayerManager.startSleepTimer()` runs a coroutine in the
 process scope. No state is persisted.
 
@@ -171,7 +171,13 @@ the timer on app start.
 **Verification:** Start a short timer. Pause playback. Kill the process. Reopen
 the app. The timer is restored or cleanly cancelled.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/persist-sleep-timer`. `PianobarPreferences`
+stores the sleep timer end time (`sleepTimerEndAtMs`). `startSleepTimer` saves
+the end time. `cancelSleepTimer` and expiry clear it. `initialize` restores a
+running timer with the time that is left, or clears an expired one. New test
+`PianobarPlayerActionsAndCommandsTest.sleepTimer_persistsEndTimeAndRestoresAfterRestart`
+and the new preferences check pass. I did not kill and reopen the app on a
+device.
 
 ---
 
