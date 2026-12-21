@@ -19,7 +19,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ID | Item | Priority | Status |
 | --- | --- | --- | --- |
 | R1 | Any app can bind to the service and control playback | High | open |
-| R2 | Media play button stops working after the process dies | High | open |
+| R2 | Media play button stops working after the process dies | High | done |
 | R3 | Backup conflicts with Keystore encryption | High | done |
 | R4 | Android Auto gaps beyond what is built | Medium | open |
 | R5 | Sleep timer lives only in memory | Medium | open |
@@ -65,7 +65,7 @@ controls still work.
 ## R2: Media play button stops working after the process dies
 
 **Priority:** High
-**Status:** open
+**Status:** done
 **Evidence:** `app/src/main/AndroidManifest.xml` has no `MediaButtonReceiver`.
 `PianobarPlaybackService.initMediaSession()` has no
 `setMediaButtonReceiver()`.
@@ -78,10 +78,17 @@ Bluetooth device has no receiver and does nothing.
 `PianobarPlaybackService.start`) and register it on the MediaSession. Check the
 manifest audit allowlist for the new receiver.
 
-**Verification:** Kill the app. Press play on a Bluetooth headset or car
-controls. Playback starts.
+**Verification:** Kill the app. Press play on a Bluetooth headset or car controls. Playback starts.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/media-button-receiver`. Added
+`PianobarMediaButtonReceiver` for `android.intent.action.MEDIA_BUTTON`; it starts
+`PianobarPlaybackService` on the key-down event. `initMediaSession()` now calls
+`setMediaButtonReceiver()` with a broadcast `PendingIntent` to that receiver.
+New Robolectric tests in `MediaButtonReceiverTest` and
+`PianobarPlaybackServiceTest.mediaSession_registersMediaButtonReceiver` failed
+before the change and pass after it. `scripts/audit-apk.sh` and `TRUST_AUDIT.md`
+list the new exported receiver. I did not test on a device with a Bluetooth
+headset or car controls.
 
 ---
 

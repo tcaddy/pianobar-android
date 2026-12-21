@@ -34,6 +34,7 @@ Any new permission should be treated as a trust review event. CI fails if the me
 |---|---:|---|
 | `MainActivity` | Yes | Launcher activity (`MAIN`/`LAUNCHER`) |
 | `PianobarWidgetProvider` | Yes | Receives `APPWIDGET_UPDATE` broadcasts |
+| `PianobarMediaButtonReceiver` | Yes | Receives `android.intent.action.MEDIA_BUTTON` from system, headset, car, and Bluetooth devices so the play button restarts the playback service after the process dies |
 | `androidx.profileinstaller.ProfileInstallReceiver` | Yes | Jetpack ProfileInstaller receiver merged by dependencies; exported with `android.permission.DUMP`, not app-public functionality |
 | `PianobarPlaybackService` | Yes | Media browser service Android Auto binds to for station browsing and playback; also handles `MEDIA_PLAY_FROM_SEARCH` |
 
@@ -82,7 +83,7 @@ scripts/audit-apk.sh app/build/outputs/apk/release/app-release.apk
 
 - Exact permission allowlist matches the expected app permissions, including the app-scoped `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` injected by modern Android/AGP.
 - Release APK is not debuggable; fails if `android:debuggable` is set.
-- Exported components are checked against an allowlist; expected app components are `MainActivity`, `PianobarWidgetProvider`, and `PianobarPlaybackService`. Reviewed dependency-merged components (currently `androidx.profileinstaller.ProfileInstallReceiver`) are allowed only when explicitly documented.
+- Exported components are checked against an allowlist; expected app components are `MainActivity`, `PianobarMediaButtonReceiver`, `PianobarWidgetProvider`, and `PianobarPlaybackService`. Reviewed dependency-merged components (currently `androidx.profileinstaller.ProfileInstallReceiver`) are allowed only when explicitly documented.
 - Fails if `usesCleartextTraffic` is enabled (the app only talks https) or `allowBackup` is true (a restored login cannot decrypt its Keystore-protected secret).
 
 The two hard gates match both manifest formats the script can obtain: `apkanalyzer manifest print` emits XML (`android:debuggable="true"`), while the `aapt2 dump xmltree` fallback renders booleans as raw ints (`(type 0x12)0xffffffff`). A pattern that only matches the literal `true` passes silently whenever the fallback dumper supplies the manifest, so both gates accept either form.

@@ -62,6 +62,7 @@ class PianobarPlaybackService : MediaBrowserService() {
     private var lastMetadataForTesting: MediaMetadata? = null
     private var lastPlaybackStateForTesting: PlaybackState? = null
     private var lastSessionActivityForTesting: PendingIntent? = null
+    private var lastMediaButtonReceiverForTesting: PendingIntent? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -206,8 +207,17 @@ class PianobarPlaybackService : MediaBrowserService() {
                     playerManager.selectStation(station, autoPlay = true)
                 }
             })
+            val mediaButtonReceiver = PendingIntent.getBroadcast(
+                this@PianobarPlaybackService,
+                0,
+                Intent(this@PianobarPlaybackService, PianobarMediaButtonReceiver::class.java)
+                    .setAction(Intent.ACTION_MEDIA_BUTTON),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            lastMediaButtonReceiverForTesting = mediaButtonReceiver
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setSessionActivity(sessionActivity)
+            setMediaButtonReceiver(mediaButtonReceiver)
             isActive = true
         }
         sessionToken = mediaSession?.sessionToken
@@ -622,6 +632,9 @@ class PianobarPlaybackService : MediaBrowserService() {
     @androidx.annotation.VisibleForTesting
     internal fun getSessionActivityForTesting(): PendingIntent? =
         mediaSession?.controller?.sessionActivity ?: lastSessionActivityForTesting
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getMediaButtonReceiverForTesting(): PendingIntent? = lastMediaButtonReceiverForTesting
 
     @androidx.annotation.VisibleForTesting
     internal fun getMediaMetadataForTesting(): MediaMetadata? =
