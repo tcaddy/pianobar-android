@@ -1,5 +1,6 @@
 package com.aistudio.pianobar.kxuvzq.ui
 
+import android.Manifest
 import android.os.Looper
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
@@ -440,5 +442,44 @@ class ComponentsCoverageTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("login_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithText("Sign in required").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsSheet_showsAllowNotificationsWhenPermissionIsMissing() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                SettingsSheet(
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    onDismiss = {},
+                    onShowSavedToast = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Allow Notifications").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Notifications are on").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsSheet_showsNotificationsOnWhenPermissionIsGranted() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication())
+            .grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                SettingsSheet(
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    onDismiss = {},
+                    onShowSavedToast = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Notifications are on").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Allow Notifications").assertDoesNotExist()
     }
 }

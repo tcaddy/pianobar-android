@@ -24,7 +24,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | R4 | Android Auto gaps beyond what is built | Medium | open |
 | R5 | Sleep timer lives only in memory | Medium | open |
 | R6 | No `setSessionActivity()` on the MediaSession | Low | done |
-| R7 | Notification permission flow has no explanation or recovery | Low | open |
+| R7 | Notification permission flow has no explanation or recovery | Low | done |
 | R8 | English only, and most text is hard-coded | Low | open |
 | R9 | No on-device tests for service, widget or car flow | Low | open |
 | R10 | Service scope is not cancelled in `onDestroy` | Low | done |
@@ -204,7 +204,7 @@ checks the session activity points to `MainActivity`. I did not test on a device
 ## R7: Notification permission flow has no explanation or recovery
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `MainActivity.onCreate` requests `POST_NOTIFICATIONS` on first
 frame with no text that explains why. The result callback is empty.
 
@@ -218,7 +218,16 @@ settings when the permission is denied.
 **Verification:** Fresh install: deny twice. Find a path in Settings to turn
 notifications on.
 
-**Result:** _empty_
+**Result:** Fixed in branch `fix/notification-permission-recovery`.
+`MainActivity` no longer requests the permission on first frame. The Settings
+sheet has a Notifications card on Android 13+ that explains why the permission
+is needed. If the permission is missing, the card has an "Allow Notifications"
+button. The button opens the system permission dialog. If the user denies it
+(or the system no longer shows the dialog), the app opens the system
+notification settings for Pianobar. New Robolectric tests
+`settingsSheet_showsAllowNotificationsWhenPermissionIsMissing` and
+`settingsSheet_showsNotificationsOnWhenPermissionIsGranted` in
+`ComponentsCoverageTest` pass. I did not test on a device.
 
 ---
 
