@@ -25,6 +25,7 @@ class PianobarPreferencesTest {
         prefs = PianobarPreferences(context)
         prefs.clearAccount()
         prefs.themeId = "midnight"
+        prefs.sleepTimerEndAtMs = 0L
     }
 
     @After
@@ -77,6 +78,9 @@ class PianobarPreferencesTest {
         assertEquals("   ", prefs.username)
         assertFalse(prefs.isHighQualityAudio)
         assertFalse(prefs.isBackgroundStreaming)
+
+        prefs.sleepTimerEndAtMs = 1_700_000_000_000L
+        assertEquals(1_700_000_000_000L, PianobarPreferences(context).sleepTimerEndAtMs)
 
         prefs.clearAccount()
         assertEquals("", prefs.username)

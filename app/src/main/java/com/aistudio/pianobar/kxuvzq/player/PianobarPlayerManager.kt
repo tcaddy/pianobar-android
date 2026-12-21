@@ -152,6 +152,8 @@ class PianobarPlayerManager internal constructor(
             } else {
                 addLog("[?]", "No credentials configured. Please sign in to Pandora to load stations.", LogType.PROMPT)
             }
+
+            restoreSleepTimer(prefs)
         }
     }
 
@@ -1399,15 +1401,40 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun startSleepTimer(minutes: Int) {
-        cancelSleepTimer(notify = false)
         val totalSeconds = minutes * 60L
+        startSleepTimerCountdown(
+            totalSeconds = totalSeconds,
+            endAtMs = clockMs() + totalSeconds * 1000L,
+            message = "Sleep timer activated: stopping playback in $minutes minutes."
+        )
+    }
+
+    private fun restoreSleepTimer(prefs: com.aistudio.pianobar.kxuvzq.data.PianobarPreferences) {
+        val endAtMs = prefs.sleepTimerEndAtMs
+        if (endAtMs <= 0L) return
+        val remainingMs = endAtMs - clockMs()
+        if (remainingMs <= 0L) {
+            prefs.sleepTimerEndAtMs = 0L
+            return
+        }
+        val remainingSeconds = (remainingMs + 999L) / 1000L
+        startSleepTimerCountdown(
+            totalSeconds = remainingSeconds,
+            endAtMs = endAtMs,
+            message = "Sleep timer restored: stopping playback in $remainingSeconds seconds."
+        )
+    }
+
+    private fun startSleepTimerCountdown(totalSeconds: Long, endAtMs: Long, message: String) {
+        cancelSleepTimer(notify = false)
+        preferences?.sleepTimerEndAtMs = endAtMs
         _state.update {
             it.copy(
                 isSleepTimerActive = true,
                 sleepTimerRemainingSeconds = totalSeconds
             )
         }
-        addLog("[z]", "Sleep timer activated: stopping playback in $minutes minutes.", LogType.INFO)
+        addLog("[z]", message, LogType.INFO)
         notifyState()
 
         sleepTimerJob = scope.launch {
@@ -1421,6 +1448,7 @@ class PianobarPlayerManager internal constructor(
                 notifyState()
             }
             if (isActive && remaining <= 0L) {
+                preferences?.sleepTimerEndAtMs = 0L
                 _state.update {
                     it.copy(
                         isSleepTimerActive = false,
@@ -1437,6 +1465,7 @@ class PianobarPlayerManager internal constructor(
     fun cancelSleepTimer(notify: Boolean = true) {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        preferences?.sleepTimerEndAtMs = 0L
         val wasActive = _state.value.isSleepTimerActive
         _state.update {
             it.copy(
