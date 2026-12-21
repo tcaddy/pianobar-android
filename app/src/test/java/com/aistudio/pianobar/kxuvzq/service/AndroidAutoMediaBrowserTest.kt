@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -133,7 +134,13 @@ class AndroidAutoMediaBrowserTest {
 
         val root = service.onGetRoot("com.google.android.projection.gearhead", 0, null)
         assertNotNull("Android Auto requires a non-null browser root", root)
-        assertEquals(PianobarPlaybackService.BROWSER_ROOT_ID, root.rootId)
+        assertEquals(PianobarPlaybackService.BROWSER_ROOT_ID, root!!.rootId)
+
+        val ownRoot = service.onGetRoot(app.packageName, 0, null)
+        assertNotNull("The app itself must be allowed to browse", ownRoot)
+
+        val strangerRoot = service.onGetRoot("com.example.other", 0, null)
+        assertNull("Unknown apps must not get a browser root", strangerRoot)
 
         val result = service.browserChildren(PianobarPlaybackService.BROWSER_ROOT_ID)
         assertEquals(1, result.size)

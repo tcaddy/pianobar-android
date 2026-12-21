@@ -36,7 +36,9 @@ Any new permission should be treated as a trust review event. CI fails if the me
 | `PianobarWidgetProvider` | Yes | Receives `APPWIDGET_UPDATE` broadcasts |
 | `PianobarMediaButtonReceiver` | Yes | Receives `android.intent.action.MEDIA_BUTTON` from system, headset, car, and Bluetooth devices so the play button restarts the playback service after the process dies |
 | `androidx.profileinstaller.ProfileInstallReceiver` | Yes | Jetpack ProfileInstaller receiver merged by dependencies; exported with `android.permission.DUMP`, not app-public functionality |
-| `PianobarPlaybackService` | Yes | Media browser service Android Auto binds to for station browsing and playback; also handles `MEDIA_PLAY_FROM_SEARCH` |
+| `PianobarPlaybackService` | Yes | Media browser service Android Auto binds to for station browsing and playback; also handles `MEDIA_PLAY_FROM_SEARCH`. `onGetRoot` returns `null` unless the client is this app or the Android Auto package (`com.google.android.projection.gearhead`), and `onStartCommand` ignores playback control actions |
+
+`PianobarControlReceiver` is declared `exported="false"`. The notification and widget playback buttons send their `PendingIntent` actions to it, so other apps cannot control playback.
 
 CI inspects the merged manifest and fails on unexpected exported components. For merged dependency components, allow only explicitly reviewed components with documented justification.
 

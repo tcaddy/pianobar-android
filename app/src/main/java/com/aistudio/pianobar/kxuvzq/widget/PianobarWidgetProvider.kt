@@ -22,6 +22,7 @@ import com.aistudio.pianobar.kxuvzq.MainActivity
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
+import com.aistudio.pianobar.kxuvzq.service.PianobarControlReceiver
 import com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopPalette
 import com.aistudio.pianobar.kxuvzq.ui.theme.AmberCrtPalette
@@ -82,67 +83,6 @@ class PianobarWidgetProvider : AppWidgetProvider() {
         )
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val action = intent.action ?: return
-        if (action !in setOf(ACTION_WIDGET_TOGGLE, ACTION_WIDGET_NEXT, ACTION_WIDGET_STOP)) {
-            return
-        }
-
-        val appContext = context.applicationContext
-        val playerManager = PianobarPlayerManager.getInstance()
-        playerManager.initialize(appContext)
-
-        when (action) {
-            ACTION_WIDGET_STOP -> {
-                playerManager.pause()
-                try {
-                    appContext.stopService(Intent(appContext, PianobarPlaybackService::class.java))
-                } catch (e: Exception) {
-                    Log.w(TAG, "Unable to stop playback service from widget: ${e.message}")
-                }
-                updateAllWidgets(appContext, playerManager.state.value)
-            }
-            ACTION_WIDGET_TOGGLE -> {
-                if (!playerManager.state.value.isUserLoggedIn) {
-                    openMainActivity(appContext)
-                    return
-                }
-                playerManager.togglePlayPause()
-                val updated = playerManager.state.value
-                if (updated.isPlaying || updated.isBuffering) {
-                    PianobarPlaybackService.start(appContext)
-                }
-                updateAllWidgets(appContext, updated)
-            }
-            ACTION_WIDGET_NEXT -> {
-                if (!playerManager.state.value.isUserLoggedIn) {
-                    openMainActivity(appContext)
-                    return
-                }
-                playerManager.skipNext()
-                val updated = playerManager.state.value
-                if (updated.isPlaying || updated.isBuffering) {
-                    PianobarPlaybackService.start(appContext)
-                }
-                updateAllWidgets(appContext, updated)
-            }
-        }
-    }
-
-    private fun openMainActivity(context: Context) {
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        try {
-            context.startActivity(launchIntent)
-        } catch (e: Exception) {
-            Log.w(TAG, "Unable to open MainActivity from widget: ${e.message}")
-        }
-    }
-
     private data class WidgetRenderKey(
         val trackId: String?,
         val title: String?,
@@ -177,10 +117,6 @@ class PianobarWidgetProvider : AppWidgetProvider() {
         private const val MAX_FETCH_ATTEMPTS_PER_BURST = 3
         private const val MAX_COOLDOWN_RETRIES = 5
         private const val RETRY_COOLDOWN_MS = 6_000L
-
-        const val ACTION_WIDGET_TOGGLE = "com.aistudio.pianobar.kxuvzq.widget.ACTION_TOGGLE"
-        const val ACTION_WIDGET_NEXT = "com.aistudio.pianobar.kxuvzq.widget.ACTION_NEXT"
-        const val ACTION_WIDGET_STOP = "com.aistudio.pianobar.kxuvzq.widget.ACTION_STOP"
 
         private val widgetScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         private val cacheLock = Any()
@@ -595,16 +531,16 @@ class PianobarWidgetProvider : AppWidgetProvider() {
 
             views.setOnClickPendingIntent(
                 R.id.widget_btn_play_pause,
-                createActionPendingIntent(context, ACTION_WIDGET_TOGGLE, 101)
+                createActionPendingIntent(context, PianobarPlaybackService.ACTION_TOGGLE, 101)
             )
             views.setOnClickPendingIntent(
                 R.id.widget_btn_next,
-                createActionPendingIntent(context, ACTION_WIDGET_NEXT, 102)
+                createActionPendingIntent(context, PianobarPlaybackService.ACTION_NEXT, 102)
             )
             if (!isCompact) {
                 views.setOnClickPendingIntent(
                     R.id.widget_btn_stop,
-                    createActionPendingIntent(context, ACTION_WIDGET_STOP, 103)
+                    createActionPendingIntent(context, PianobarPlaybackService.ACTION_STOP, 103)
                 )
             }
 
@@ -634,7 +570,7 @@ class PianobarWidgetProvider : AppWidgetProvider() {
             action: String,
             requestCode: Int
         ): PendingIntent {
-            val intent = Intent(context, PianobarWidgetProvider::class.java).apply {
+            val intent = Intent(context, PianobarControlReceiver::class.java).apply {
                 this.action = action
             }
             return PendingIntent.getBroadcast(
