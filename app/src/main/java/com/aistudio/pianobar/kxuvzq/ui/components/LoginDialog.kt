@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -116,14 +117,14 @@ fun LoginDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Sign in to Pandora",
+                    text = stringResource(R.string.login_title),
                     color = TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    text = "Pianobar JSON-RPC v5 Client",
+                    text = stringResource(R.string.login_subtitle),
                     color = TextSecondary,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.Monospace
@@ -153,8 +154,8 @@ fun LoginDialog(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email", color = TextSecondary) },
-                    placeholder = { Text("user@example.com", color = PianoDisabledContent) },
+                    label = { Text(stringResource(R.string.login_email_label), color = TextSecondary) },
+                    placeholder = { Text(stringResource(R.string.login_email_placeholder), color = PianoDisabledContent) },
                     leadingIcon = {
                         Icon(Icons.Default.Person, contentDescription = null, tint = PianoCyan)
                     },
@@ -185,7 +186,7 @@ fun LoginDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password", color = TextSecondary) },
+                    label = { Text(stringResource(R.string.login_password_label), color = TextSecondary) },
                     leadingIcon = {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = PianoCyan)
                     },
@@ -195,7 +196,9 @@ fun LoginDialog(
                                 imageVector = ImageVector.vectorResource(
                                     if (passwordVisible) R.drawable.ic_icon_visibility else R.drawable.ic_icon_visibility_off
                                 ),
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                contentDescription = stringResource(
+                                    if (passwordVisible) R.string.login_password_hide else R.string.login_password_show
+                                ),
                                 tint = TextSecondary
                             )
                         }
@@ -257,9 +260,9 @@ fun LoginDialog(
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Connecting to Tuner...", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.login_connecting), fontWeight = FontWeight.Bold)
                     } else {
-                        Text("Log In & Load Stations", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.login_submit), fontWeight = FontWeight.Bold)
                     }
                 }
             }

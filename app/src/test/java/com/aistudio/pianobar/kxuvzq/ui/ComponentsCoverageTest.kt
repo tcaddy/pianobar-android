@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PianobarLog
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
@@ -133,6 +134,25 @@ class ComponentsCoverageTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Connecting to Tuner...").assertIsDisplayed()
         composeTestRule.onNodeWithTag("login_submit_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun loginDialog_textComesFromStringResources() {
+        val context = RuntimeEnvironment.getApplication()
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                LoginDialog(isLoading = false, errorMessage = null, onLogin = { _, _ -> })
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.login_subtitle)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.login_email_label)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.login_password_label)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.login_submit)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.login_password_show)).assertIsDisplayed()
     }
 
     @Test

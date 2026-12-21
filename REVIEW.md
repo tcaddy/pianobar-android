@@ -25,7 +25,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | R5 | Sleep timer lives only in memory | Medium | open |
 | R6 | No `setSessionActivity()` on the MediaSession | Low | done |
 | R7 | Notification permission flow has no explanation or recovery | Low | done |
-| R8 | English only, and most text is hard-coded | Low | open |
+| R8 | English only, and most text is hard-coded | Low | done |
 | R9 | No on-device tests for service, widget or car flow | Low | open |
 | R10 | Service scope is not cancelled in `onDestroy` | Low | done |
 
@@ -234,7 +234,7 @@ notification settings for Pianobar. New Robolectric tests
 ## R8: English only, and most text is hard-coded
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `res/values/strings.xml` has only English widget and notification
 strings. Many Compose labels and `contentDescription` values are string
 literals in `app/src/main/java/.../ui/`.
@@ -250,7 +250,12 @@ not exist.
 **Verification:** Move one screen's strings, run the unit tests, and confirm
 the text is unchanged.
 
-**Result:** _empty_
+**Result:** Fixed in branch `refactor/login-strings-resource`. I moved the
+`LoginDialog` strings to `res/values/strings.xml` with the same English text.
+The other screens still have hard-coded text. New Robolectric test
+`ComponentsCoverageTest.loginDialog_textComesFromStringResources` passes, and
+the existing login dialog test still passes. I did not view the dialog on a
+device.
 
 ---
 
