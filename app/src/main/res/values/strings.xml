@@ -14,4 +14,8 @@
     <string name="widget_cd_pause">Pause</string>
     <string name="widget_cd_next">Skip to next track</string>
     <string name="widget_cd_stop">Stop playback and close notification</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_desc">Pianobar needs notification permission to show now playing info and playback controls.</string>
+    <string name="settings_notifications_on">Notifications are on</string>
+    <string name="settings_notifications_allow">Allow Notifications</string>
 </resources>
