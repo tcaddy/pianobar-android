@@ -156,6 +156,16 @@ class PianobarPlaybackServiceTest {
     }
 
     @Test
+    fun mediaSession_registersMediaButtonReceiver() {
+        val service = startService()
+        val receiver = service.getMediaButtonReceiverForTesting()
+        assertNotNull("MediaSession must have a media button receiver", receiver)
+        val savedIntent = Shadows.shadowOf(receiver!!).getSavedIntent()
+        assertEquals(PianobarMediaButtonReceiver::class.java.name, savedIntent.component?.className)
+        assertEquals(Intent.ACTION_MEDIA_BUTTON, savedIntent.action)
+    }
+
+    @Test
     fun notificationExposesStrictlyThreeActions_andNeverIncludesLoveOrBan() {
         val track = sampleTrack("t-1", "Clair de Lune", "Claude Debussy")
         playerManager.setStateForTesting {

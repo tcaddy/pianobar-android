@@ -160,6 +160,7 @@ fi
 # Allowed app components (exact names or suffixes resolved against app ID).
 ALLOWED_EXPORTED=(
   "activity:${APP_ID}.MainActivity"
+  "receiver:${APP_ID}.service.PianobarMediaButtonReceiver"
   "receiver:${APP_ID}.widget.PianobarWidgetProvider"
   # Android Auto must bind to the MediaBrowserService.
   "service:${APP_ID}.service.PianobarPlaybackService"
@@ -229,6 +230,11 @@ if [[ -n "$exported_components" ]]; then
     pass_msg "Expected exported widget receiver present"
   else
     fail_msg "Expected exported widget receiver missing: ${APP_ID}.widget.PianobarWidgetProvider"
+  fi
+  if printf '%s\n' "$exported_components" | grep -q "receiver	${APP_ID}.service.PianobarMediaButtonReceiver"; then
+    pass_msg "Expected exported media button receiver present"
+  else
+    fail_msg "Expected exported media button receiver missing: ${APP_ID}.service.PianobarMediaButtonReceiver"
   fi
   if printf '%s\n' "$exported_components" | grep -q "service	${APP_ID}.service.PianobarPlaybackService"; then
     pass_msg "Expected exported playback service present"
