@@ -13,6 +13,7 @@ import android.media.session.PlaybackState
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
+import com.aistudio.pianobar.kxuvzq.MainActivity
 import com.aistudio.pianobar.kxuvzq.data.PianobarPreferences
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
@@ -142,6 +143,16 @@ class PianobarPlaybackServiceTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse("Service scope must be cancelled in onDestroy", scope.isActive)
+    }
+
+    @Test
+    fun mediaSession_opensAppWhenMediaCardIsTapped() {
+        val service = startService()
+        val sessionActivity = service.getSessionActivityForTesting()
+        assertNotNull("MediaSession must have a session activity", sessionActivity)
+        val savedIntent = Shadows.shadowOf(sessionActivity!!).getSavedIntent()
+        assertEquals(MainActivity::class.java.name, savedIntent.component?.className)
+        assertEquals(app.packageName, savedIntent.component?.packageName)
     }
 
     @Test

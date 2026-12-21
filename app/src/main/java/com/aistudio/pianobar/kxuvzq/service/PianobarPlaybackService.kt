@@ -61,6 +61,7 @@ class PianobarPlaybackService : MediaBrowserService() {
     private var isNoisyReceiverRegistered = false
     private var lastMetadataForTesting: MediaMetadata? = null
     private var lastPlaybackStateForTesting: PlaybackState? = null
+    private var lastSessionActivityForTesting: PendingIntent? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -151,7 +152,21 @@ class PianobarPlaybackService : MediaBrowserService() {
         }
     }
 
+    private fun openAppPendingIntent(): PendingIntent {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun initMediaSession() {
+        val sessionActivity = openAppPendingIntent()
+        lastSessionActivityForTesting = sessionActivity
         mediaSession = MediaSession(this, "PianobarSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
@@ -192,6 +207,7 @@ class PianobarPlaybackService : MediaBrowserService() {
                 }
             })
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            setSessionActivity(sessionActivity)
             isActive = true
         }
         sessionToken = mediaSession?.sessionToken
@@ -466,15 +482,7 @@ class PianobarPlaybackService : MediaBrowserService() {
     }
 
     private fun buildNotification(state: PlayerState): Notification {
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openAppPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val openAppPendingIntent = openAppPendingIntent()
 
         // Play / Pause toggle pending intent
         val toggleIntent = Intent(this, PianobarPlaybackService::class.java).apply {
@@ -610,6 +618,10 @@ class PianobarPlaybackService : MediaBrowserService() {
         playerManager.onServiceDestroyed()
         super.onDestroy()
     }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getSessionActivityForTesting(): PendingIntent? =
+        mediaSession?.controller?.sessionActivity ?: lastSessionActivityForTesting
 
     @androidx.annotation.VisibleForTesting
     internal fun getMediaMetadataForTesting(): MediaMetadata? =
