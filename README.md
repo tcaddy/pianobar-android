@@ -57,7 +57,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 ## Minimal by Design / AI Studio Personal App
 
 - **No tracking or ads**: No analytics, crash-reporting SDKs, ad SDKs, or third-party trackers.
-- **Minimal permissions**: Only network/audio/foreground-service/notification permissions needed for Pandora streaming and media controls.
+- **Minimal permissions**: Only network/audio/foreground-service/notification permissions needed for Pandora streaming and media controls, plus the nearby-device/location permissions Chromecast discovery needs on Android versions that require them.
 - **Low overhead**: Lightweight Compose UI, no background telemetry, and R8 minification/resource shrinking enabled for release builds to keep download/runtime footprint small.
 - **AI Studio packaging**: Includes only the minimal Google build/plugin integration required for Google AI Studio export/signing workflows, so the owner can package and install it as a personal app.
 - **Trust audit**: See [TRUST_AUDIT.md](TRUST_AUDIT.md) for the permission/component allowlist, CI audit checks, and privacy review checklist.

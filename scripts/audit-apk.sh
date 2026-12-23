@@ -7,6 +7,7 @@
 #
 # Usage: scripts/audit-apk.sh <apk-path>
 set -euo pipefail
+export LC_ALL=C
 
 APK="${1:?Usage: scripts/audit-apk.sh <apk-path>}"
 if [[ ! -f "$APK" ]]; then
@@ -73,10 +74,14 @@ echo
 
 # ---- Permissions allowlist ----
 EXPECTED_PERMISSIONS=(
+  android.permission.ACCESS_COARSE_LOCATION
+  android.permission.ACCESS_FINE_LOCATION
+  android.permission.ACCESS_LOCAL_NETWORK
   android.permission.ACCESS_NETWORK_STATE
   android.permission.FOREGROUND_SERVICE
   android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
   android.permission.INTERNET
+  android.permission.NEARBY_WIFI_DEVICES
   android.permission.POST_NOTIFICATIONS
   android.permission.WAKE_LOCK
 )
@@ -88,15 +93,18 @@ fi
 
 get_permissions() {
   if [[ -n "$APKANALYZER" ]]; then
-    "$APKANALYZER" manifest permissions "$APK" | sed '/^$/d' | sort -u
+    "$APKANALYZER" manifest permissions "$APK" || true
   elif [[ -n "$AAPT2" ]]; then
-    "$AAPT2" dump permissions "$APK" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | sort -u
+    "$AAPT2" dump permissions "$APK" || true
   elif [[ -n "$AAPT" ]]; then
-    "$AAPT" dump permissions "$APK" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | sort -u
+    "$AAPT" dump permissions "$APK" || true
   else
     echo "ERROR: No apkanalyzer/aapt2/aapt found; cannot inspect APK." >&2
     exit 2
-  fi
+  fi | # Drop tool syntax around the name (aapt2 uses name='X', newer
+     # apkanalyzer appends ' maxSdkVersion='N, and plain dumps are bare names).
+     sed -E "s/^[^']*name='([^']+)'.*/\1/; s/'[[:space:]].*$//; s/'$//" |
+    sed '/^$/d' | sort -u
 }
 
 echo "-- Permission allowlist --"
