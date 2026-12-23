@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +54,18 @@ class CastOptionsProviderTest {
             "android.permission.NEARBY_WIFI_DEVICES"
         ) - requested
         assertEquals("missing: $missing, declared: $requested", emptySet<String>(), missing)
+    }
+
+    @Test
+    fun missingPermissions_tracksGrantedState() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).denyPermissions("android.permission.NEARBY_WIFI_DEVICES")
+        assertEquals(
+            listOf("android.permission.NEARBY_WIFI_DEVICES"),
+            CastPermissions.missing(app, 34).toList()
+        )
+        Shadows.shadowOf(app).grantPermissions("android.permission.NEARBY_WIFI_DEVICES")
+        assertEquals(emptyList<String>(), CastPermissions.missing(app, 34).toList())
     }
 
     @Test
