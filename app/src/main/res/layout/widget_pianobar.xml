@@ -39,13 +39,16 @@
                 android:orientation="horizontal"
                 tools:ignore="UseCompoundDrawables">
 
+                <!-- RemoteViews does not inflate through AppCompat, so app:tint
+                     would be ignored; keep android:tint here. -->
                 <ImageView
                     android:id="@+id/widget_music_icon"
                     android:layout_width="14dp"
                     android:layout_height="14dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_notif_music"
-                    android:tint="@color/widget_accent_cyan" />
+                    android:tint="@color/widget_accent_cyan"
+                    tools:ignore="UseAppTint" />
 
                 <TextView
                     android:id="@+id/widget_subtext"
@@ -111,7 +114,8 @@
             android:contentDescription="@string/widget_cd_play"
             android:scaleType="center"
             android:src="@drawable/ic_notif_play"
-            android:tint="@color/widget_text_primary" />
+            android:tint="@color/widget_text_primary"
+            tools:ignore="UseAppTint" />
 
         <ImageButton
             android:id="@+id/widget_btn_next"
@@ -122,7 +126,8 @@
             android:contentDescription="@string/widget_cd_next"
             android:scaleType="center"
             android:src="@drawable/ic_notif_skip"
-            android:tint="@color/widget_text_primary" />
+            android:tint="@color/widget_text_primary"
+            tools:ignore="UseAppTint" />
 
         <!-- RemoteViews only allows a fixed class whitelist, so use FrameLayout
              (not Space) as the weighted spacer; lint's UselessLeaf does not
@@ -141,7 +146,8 @@
             android:contentDescription="@string/widget_cd_stop"
             android:scaleType="center"
             android:src="@drawable/ic_notif_close"
-            android:tint="@color/widget_text_secondary" />
+            android:tint="@color/widget_text_secondary"
+            tools:ignore="UseAppTint" />
     </LinearLayout>
 
 </LinearLayout>

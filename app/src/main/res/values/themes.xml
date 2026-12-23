@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
+    <style name="Theme.MyApplication" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/piano_splash_bg</item>
+    </style>
+
+    <style name="Theme.Pianobar.CastButton" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/piano_splash_bg</item>
+        <item name="android:colorBackground">@color/piano_splash_bg</item>
     </style>
 </resources>

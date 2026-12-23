@@ -64,6 +64,8 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- RemoteViews does not inflate through AppCompat, so app:tint
+         would be ignored; keep android:tint here. -->
     <ImageButton
         android:id="@+id/widget_btn_play_pause"
         android:layout_width="48dp"
@@ -72,7 +74,8 @@
         android:contentDescription="@string/widget_cd_play"
         android:scaleType="center"
         android:src="@drawable/ic_notif_play"
-        android:tint="@color/widget_text_primary" />
+        android:tint="@color/widget_text_primary"
+        tools:ignore="UseAppTint" />
 
     <ImageButton
         android:id="@+id/widget_btn_next"
@@ -83,6 +86,7 @@
         android:contentDescription="@string/widget_cd_next"
         android:scaleType="center"
         android:src="@drawable/ic_notif_skip"
-        android:tint="@color/widget_text_primary" />
+        android:tint="@color/widget_text_primary"
+        tools:ignore="UseAppTint" />
 
 </LinearLayout>

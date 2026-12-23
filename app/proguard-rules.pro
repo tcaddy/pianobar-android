@@ -10,6 +10,7 @@
 -keep class com.aistudio.pianobar.kxuvzq.PianobarApp { *; }
 -keep class com.aistudio.pianobar.kxuvzq.MainActivity { *; }
 -keep class com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService { *; }
+-keep class com.aistudio.pianobar.kxuvzq.cast.PianobarCastOptionsProvider { *; }
 
 # Suppress harmless compile-only annotation warnings from transitive dependencies
 -dontwarn javax.annotation.**
