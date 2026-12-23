@@ -64,6 +64,7 @@ import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
 import com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService
+import com.aistudio.pianobar.kxuvzq.ui.components.CastButton
 import com.aistudio.pianobar.kxuvzq.ui.components.CliTerminalView
 import com.aistudio.pianobar.kxuvzq.ui.components.ExplainSongDialog
 import com.aistudio.pianobar.kxuvzq.ui.components.HistorySheet
@@ -248,6 +249,8 @@ fun PianobarScreen(
                         }
 
                         Spacer(modifier = Modifier.width(4.dp))
+
+                        CastButton(modifier = Modifier.size(48.dp))
 
                         IconButton(
                             onClick = { showHistorySheet = true },

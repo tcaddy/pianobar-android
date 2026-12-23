@@ -3,6 +3,8 @@ package com.aistudio.pianobar.kxuvzq.player
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
+import com.aistudio.pianobar.kxuvzq.cast.CastSdkTransport
+import com.aistudio.pianobar.kxuvzq.cast.CastTransport
 import com.aistudio.pianobar.kxuvzq.data.StationRepository
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PianobarLog
@@ -39,10 +41,12 @@ class PianobarPlayerManager internal constructor(
     private val recoveryDelaysMs: LongArray = DEFAULT_RECOVERY_DELAYS_MS,
     private val errorRetryDelayMs: Long = ERROR_RETRY_DELAY_MS,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val castTransportOverride: CastTransport? = null,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main
 ) {
 
     private val scope = CoroutineScope(mainDispatcher + Job())
+    private var castTransport: CastTransport? = null
     private var playbackEngine: PlaybackEngine? = null
     private var progressJob: Job? = null
     private var streamWatchdogJob: Job? = null
@@ -98,6 +102,113 @@ class PianobarPlayerManager internal constructor(
 
     private var transitionWakeLock: PowerManager.WakeLock? = null
 
+    init {
+        castTransportOverride?.let {
+            castTransport = it
+            attachCastTransport(it)
+        }
+    }
+
+    private fun attachCastTransport(transport: CastTransport) {
+        transport.setListener(object : CastTransport.Listener {
+            override fun onCastConnected(deviceName: String?) = handleCastConnected(deviceName)
+            override fun onCastDisconnected() = handleCastDisconnected()
+            override fun onRemoteTrackEnded() {
+                if (_state.value.isCasting) skipNext()
+            }
+        })
+    }
+
+    private fun handleCastConnected(deviceName: String?) {
+        val snapshot = _state.value
+        if (snapshot.isCasting) return
+        val label = deviceName?.takeIf { it.isNotBlank() } ?: "Chromecast"
+        val track = snapshot.currentTrack
+        val wasActive = snapshot.isPlaying || snapshot.isBuffering || playbackEngine?.isPlaying == true
+        val position = playbackEngine?.currentPositionMs ?: snapshot.currentPositionMs
+        val shouldPlay = wasActive && !pausedByUserOrInterruption
+
+        pausedByUserOrInterruption = !shouldPlay
+        startWhenPreparedForAttempt = shouldPlay
+        audioFocusCoordinator?.clearPendingAutoResume()
+        audioFocusCoordinator?.abandonFocus()
+        releaseTransitionWakeLock()
+        stopPlayback()
+
+        if (track != null) {
+            castTransport?.load(track, position.coerceAtLeast(0L), shouldPlay)
+        }
+        _state.update {
+            it.copy(
+                isCasting = true,
+                castDeviceName = label,
+                isPlaying = track != null && shouldPlay,
+                isBuffering = false,
+                currentPositionMs = if (track != null) position.coerceAtLeast(0L) else it.currentPositionMs,
+                durationMs = track?.durationMs ?: it.durationMs
+            )
+        }
+        addLog("[c]", "Chromecast connected: $label. Routing playback to the cast device.", LogType.INFO)
+        notifyState()
+        if (track != null && shouldPlay) {
+            startProgressTracker(currentPlaybackAttemptId, track)
+        }
+    }
+
+    private fun handleCastDisconnected() {
+        val snapshot = _state.value
+        if (!snapshot.isCasting) return
+        val track = snapshot.currentTrack
+        val wasActive = snapshot.isPlaying || snapshot.isBuffering
+        val position = snapshot.currentPositionMs
+
+        _state.update { it.copy(isCasting = false, castDeviceName = null, isPlaying = false, isBuffering = false) }
+        stopPlayback()
+        addLog("[c]", "Chromecast disconnected. Returning playback to this device.", LogType.INFO)
+        if (track != null && wasActive && !pausedByUserOrInterruption) {
+            playTrack(track, reuseExistingFocus = true, startPositionMs = position)
+        } else {
+            notifyState()
+        }
+    }
+
+    private fun playTrackOnCast(track: Track) {
+        recoveryJob?.cancel()
+        recoveryJob = null
+        stopPlayback()
+        val attemptId = currentPlaybackAttemptId
+        pausedByUserOrInterruption = false
+        startWhenPreparedForAttempt = true
+        isCurrentPlayerPrepared = false
+
+        if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
+            appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+        }
+        _state.update {
+            it.copy(
+                currentTrack = track,
+                isBuffering = false,
+                isPlaying = true,
+                currentPositionMs = 0L,
+                durationMs = track.durationMs,
+                isExplaining = false,
+                explainError = null
+            )
+        }
+        addLog(
+            "[c]",
+            "Casting \"${track.title}\" by \"${track.artist}\" to ${_state.value.castDeviceName ?: "Chromecast"}.",
+            LogType.PLAYING
+        )
+        castTransport?.load(track, 0L, true)
+        startProgressTracker(attemptId, track)
+        _state.update { current ->
+            val updatedHistory = listOf(track) + current.history.filter { it.id != track.id }
+            current.copy(history = updatedHistory.take(50))
+        }
+        notifyState()
+    }
+
     fun initialize(context: Context) {
         if (appContext == null) {
             appContext = context.applicationContext
@@ -145,6 +256,16 @@ class PianobarPlayerManager internal constructor(
 
             addLog("[i]", "pianobar v2026.10 (Pandora CLI Client) initialized.", LogType.INFO)
             registerNetworkMonitor(context.applicationContext)
+
+            if (castTransport == null && castTransportOverride == null) {
+                try {
+                    val transport = CastSdkTransport(context.applicationContext)
+                    castTransport = transport
+                    attachCastTransport(transport)
+                } catch (e: Exception) {
+                    Log.w("PianobarPlayer", "Chromecast unavailable: ${e.message}")
+                }
+            }
 
             if (isUserLoggedIn && savedPass.isNotBlank()) {
                 addLog("[i]", "Authenticating with stored credentials for $savedUser...", LogType.INFO)
@@ -478,7 +599,11 @@ class PianobarPlayerManager internal constructor(
         }
     }
 
-    fun playTrack(track: Track, reuseExistingFocus: Boolean = false) {
+    fun playTrack(track: Track, reuseExistingFocus: Boolean = false, startPositionMs: Long = 0L) {
+        if (_state.value.isCasting) {
+            playTrackOnCast(track)
+            return
+        }
         recoveryJob?.cancel()
         recoveryJob = null
         stopPlayback()
@@ -494,7 +619,7 @@ class PianobarPlayerManager internal constructor(
                     currentTrack = track,
                     isBuffering = false,
                     isPlaying = false,
-                    currentPositionMs = 0L,
+                    currentPositionMs = startPositionMs,
                     durationMs = track.durationMs,
                     isExplaining = false,
                     explainError = null
@@ -517,7 +642,7 @@ class PianobarPlayerManager internal constructor(
                 currentTrack = track,
                 isBuffering = true,
                 isPlaying = false,
-                currentPositionMs = 0L,
+                currentPositionMs = startPositionMs,
                 durationMs = track.durationMs,
                 isExplaining = false,
                 explainError = null
@@ -574,6 +699,13 @@ class PianobarPlayerManager internal constructor(
                         )
                     }
                     player.start()
+                    if (startPositionMs > 0L) {
+                        try {
+                            player.seekTo(startPositionMs)
+                        } catch (e: Exception) {
+                            Log.w("PianobarPlayer", "Resume seek error: ${e.message}")
+                        }
+                    }
                     releaseTransitionWakeLock()
                     startProgressTracker(attemptId, track)
                     notifyState()
@@ -827,6 +959,7 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun pauseFromBecomingNoisy() {
+        if (_state.value.isCasting) return
         audioFocusCoordinator?.clearPendingAutoResume()
         pauseForInterruption(
             reason = "Audio output changed (Bluetooth/headset disconnected). Playback paused.",
@@ -867,6 +1000,29 @@ class PianobarPlayerManager internal constructor(
     fun play() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
             saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            return
+        }
+        if (_state.value.isCasting) {
+            recoveryJob?.cancel()
+            recoveryJob = null
+            autoRecoveryRoundsUsed = 0
+            pausedByUserOrInterruption = false
+            startWhenPreparedForAttempt = true
+            val track = _state.value.currentTrack
+            if (track != null) {
+                castTransport?.play()
+                _state.update { it.copy(isPlaying = true, isBuffering = false) }
+                startProgressTracker(currentPlaybackAttemptId, track)
+                notifyState()
+                addLog("[p]", "Cast playback resumed.", LogType.COMMAND)
+            } else {
+                val station = _state.value.currentStation ?: _stations.value.firstOrNull()
+                if (station != null) {
+                    waitingForNetworkRecovery = false
+                    clearExpiredOrInvalidatedQueue(station.id)
+                    fetchPlaylistAndPlay(station, autoPlay = true)
+                }
+            }
             return
         }
         if (!canAcquirePlaybackFocus("playback")) {
@@ -944,6 +1100,28 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun pause() {
+        if (_state.value.isCasting) {
+            pausedByUserOrInterruption = true
+            startWhenPreparedForAttempt = false
+            recoveryJob?.cancel()
+            recoveryJob = null
+            streamWatchdogJob?.cancel()
+            streamWatchdogJob = null
+            bufferingWatchdogJob?.cancel()
+            bufferingWatchdogJob = null
+            progressJob?.cancel()
+            progressJob = null
+            audioFocusCoordinator?.clearPendingAutoResume()
+            audioFocusCoordinator?.abandonFocus()
+            val wasActive = _state.value.isPlaying || _state.value.isBuffering
+            castTransport?.pause()
+            _state.update { it.copy(isPlaying = false, isBuffering = false) }
+            if (wasActive) {
+                notifyState()
+                addLog("[p]", "Playback paused.", LogType.COMMAND)
+            }
+            return
+        }
         pausedByUserOrInterruption = true
         startWhenPreparedForAttempt = false
         waitingForNetworkRecovery = false
@@ -1139,6 +1317,12 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun seekTo(positionMs: Long) {
+        if (_state.value.isCasting) {
+            castTransport?.seekTo(positionMs)
+            _state.update { s -> s.copy(currentPositionMs = positionMs) }
+            notifyState()
+            return
+        }
         try {
             playbackEngine?.let {
                 it.seekTo(positionMs)
@@ -1288,6 +1472,7 @@ class PianobarPlayerManager internal constructor(
         recoveryJob?.cancel()
         recoveryJob = null
         stopPlayback()
+        castTransport?.stop()
         releaseTransitionWakeLock()
         pausedByUserOrInterruption = true
         audioFocusCoordinator?.clearPendingAutoResume()
@@ -1488,6 +1673,17 @@ class PianobarPlayerManager internal constructor(
     private fun startProgressTracker(attemptId: Long, track: Track?) {
         progressJob?.cancel()
         progressJob = scope.launch {
+            if (_state.value.isCasting) {
+                while (isActive && attemptId == currentPlaybackAttemptId && _state.value.isCasting) {
+                    castTransport?.let { transport ->
+                        val pos = transport.currentPositionMs.coerceAtLeast(0L)
+                        _state.update { it.copy(currentPositionMs = pos) }
+                        notifyState()
+                    }
+                    delay(pollIntervalMs)
+                }
+                return@launch
+            }
             var lastObservedPos = -1L
             var stallElapsedMs = 0L
             var inactivePlayerElapsedMs = 0L
@@ -1613,6 +1809,7 @@ class PianobarPlayerManager internal constructor(
             recoveryDelaysMs: LongArray = DEFAULT_RECOVERY_DELAYS_MS,
             errorRetryDelayMs: Long = ERROR_RETRY_DELAY_MS,
             clockMs: () -> Long = { System.currentTimeMillis() },
+            castTransport: CastTransport? = null,
             mainDispatcher: CoroutineDispatcher = Dispatchers.Main
         ): PianobarPlayerManager = PianobarPlayerManager(
             pandoraApiClient = apiClient,
@@ -1623,6 +1820,7 @@ class PianobarPlayerManager internal constructor(
             recoveryDelaysMs = recoveryDelaysMs,
             errorRetryDelayMs = errorRetryDelayMs,
             clockMs = clockMs,
+            castTransportOverride = castTransport,
             mainDispatcher = mainDispatcher
         )
 

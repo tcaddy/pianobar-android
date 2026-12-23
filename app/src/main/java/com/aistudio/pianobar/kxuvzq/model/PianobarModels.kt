@@ -101,5 +101,7 @@ data class PlayerState(
     val isSleepTimerActive: Boolean = false,
     val isExplaining: Boolean = false,
     val explainError: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val isCasting: Boolean = false,
+    val castDeviceName: String? = null
 )
