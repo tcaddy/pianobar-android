@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoCyan
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDarkBg
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDragHandle
@@ -223,7 +224,8 @@ fun SettingsSheet(
                                     pandoraPass = ""
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PianoRed)
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PianoRed),
+                                modifier = Modifier.tvFocusHighlight(shape = RoundedCornerShape(8.dp))
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_icon_logout),
@@ -621,7 +623,9 @@ fun SettingsSheet(
                                      state.sleepTimerRemainingSeconds > (minutes - 15) * 60L)
                             Button(
                                 onClick = { playerManager.startSleepTimer(minutes) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .tvFocusHighlight(shape = RoundedCornerShape(8.dp)),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isSelected) PianoCyan else PianoSurfaceElevated,
@@ -705,6 +709,7 @@ fun SettingsSheet(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .tvFocusHighlight(shape = RoundedCornerShape(8.dp), scaleOnFocus = 1.02f)
                 .testTag("save_settings_button"),
             colors = ButtonDefaults.buttonColors(
                 containerColor = PianoGreen,
@@ -738,6 +743,7 @@ private fun ThemeSwatch(
         modifier = Modifier
             .width(126.dp)
             .height(86.dp)
+            .tvFocusHighlight(shape = RoundedCornerShape(12.dp), scaleOnFocus = 1.04f)
             .testTag("theme_option_${palette.id}")
             .semantics { contentDescription = "${palette.name}: ${palette.caption}" },
         shape = RoundedCornerShape(12.dp),

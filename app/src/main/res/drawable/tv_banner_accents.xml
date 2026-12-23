@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Subtle terminal equalizer accent bars on the right and left of the centered logo -->
+    <path
+        android:fillColor="#1F3FB950"
+        android:pathData="M24,84h6v12h-6z M36,72h6v36h-6z M48,60h6v60h-6z M60,76h6v28h-6z M72,66h6v48h-6z M84,82h6v16h-6z" />
+    <path
+        android:fillColor="#2658A6FF"
+        android:pathData="M230,82h6v16h-6z M242,66h6v48h-6z M254,76h6v28h-6z M266,60h6v60h-6z M278,72h6v36h-6z M290,84h6v12h-6z" />
+    <!-- Thin top terminal accent line -->
+    <path
+        android:fillColor="#FF3FB950"
+        android:pathData="M0,0h320v3h-320z" />
+</vector>

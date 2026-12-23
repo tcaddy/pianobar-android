@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PianobarLog
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopGradients
 import com.aistudio.pianobar.kxuvzq.ui.theme.MonoFontFamily
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalBg
@@ -216,7 +217,9 @@ fun CliTerminalView(
                         contentColor = TerminalPrompt
                     ),
                     shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.testTag("cli_btn_$key")
+                    modifier = Modifier
+                        .tvFocusHighlight(shape = RoundedCornerShape(4.dp), scaleOnFocus = 1.06f)
+                        .testTag("cli_btn_$key")
                 ) {
                     Text(
                         text = "[$key] $label",
@@ -332,6 +335,7 @@ fun CliTerminalView(
                             Modifier.background(TerminalPrompt)
                         }
                     )
+                    .tvFocusHighlight(shape = RoundedCornerShape(8.dp), scaleOnFocus = 1.08f)
                     .testTag("cli_submit_button")
             ) {
                 Icon(

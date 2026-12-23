@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoCyan
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDarkBg
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDragHandle
@@ -165,6 +166,7 @@ fun HistorySheet(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .tvFocusHighlight(shape = RoundedCornerShape(14.dp), scaleOnFocus = 1.01f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .border(1.dp, PianoSurfaceBorder, RoundedCornerShape(14.dp))
                                 .clickable {
@@ -213,7 +215,9 @@ fun HistorySheet(
 
                                 IconButton(
                                     onClick = { onToggleLove(track) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
                                 ) {
                                     Icon(
                                         imageVector = if (isLoved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

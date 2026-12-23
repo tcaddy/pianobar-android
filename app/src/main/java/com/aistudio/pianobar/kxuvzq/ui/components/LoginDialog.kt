@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aistudio.pianobar.kxuvzq.R
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoCyan
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDarkBg
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDisabledContent
@@ -191,7 +192,10 @@ fun LoginDialog(
                         Icon(Icons.Default.Lock, contentDescription = null, tint = PianoCyan)
                     },
                     trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(
+                            onClick = { passwordVisible = !passwordVisible },
+                            modifier = Modifier.tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
+                        ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(
                                     if (passwordVisible) R.drawable.ic_icon_visibility else R.drawable.ic_icon_visibility_off
@@ -244,6 +248,7 @@ fun LoginDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .tvFocusHighlight(shape = RoundedCornerShape(12.dp), scaleOnFocus = 1.02f)
                         .testTag("login_submit_button"),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PianoCyan,

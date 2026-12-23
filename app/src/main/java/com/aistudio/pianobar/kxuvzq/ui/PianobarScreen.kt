@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
@@ -99,6 +102,8 @@ fun PianobarScreen(
     val coroutineScope = rememberCoroutineScope()
     val state by playerManager.state.collectAsState()
     val stations by playerManager.stations.collectAsState()
+    val isTv = LocalIsTv.current
+    val playPauseFocusRequester = remember { FocusRequester() }
 
     val stationSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -113,12 +118,43 @@ fun PianobarScreen(
         PianobarPlaybackService.start(context)
     }
 
+    val anyOverlayOpen = showStationSheet || showHistorySheet || showSettingsSheet || showExplainDialog
+    LaunchedEffect(isTv, state.isUserLoggedIn, state.isCliMode, anyOverlayOpen) {
+        if (isTv && state.isUserLoggedIn && !state.isCliMode && !anyOverlayOpen) {
+            try {
+                playPauseFocusRequester.requestFocus()
+            } catch (_: IllegalStateException) {
+                // Node not yet attached; skip initial focus cleanly.
+            }
+        }
+    }
+
     val isSlop = isAiSlopTheme
+    val horizontalPadding = if (isTv) 28.dp else 16.dp
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(PianoDarkBg)
+            .onPreviewKeyEvent { keyEvent ->
+                handleRemoteKeyEvent(
+                    keyEvent = keyEvent,
+                    isPlaying = state.isPlaying,
+                    currentPositionMs = state.currentPositionMs,
+                    durationMs = state.durationMs,
+                    onTogglePlayPause = {
+                        ensureServiceStarted()
+                        playerManager.togglePlayPause()
+                    },
+                    onSkipNext = {
+                        ensureServiceStarted()
+                        playerManager.skipNext()
+                    },
+                    onSeek = { targetMs ->
+                        playerManager.seekTo(targetMs)
+                    }
+                )
+            }
     ) {
         if (isSlop) {
             AiSlopBackdrop()
@@ -138,7 +174,7 @@ fun PianobarScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = horizontalPadding, vertical = if (isTv) 8.dp else 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -233,7 +269,9 @@ fun PianobarScreen(
                             ),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("toggle_cli_mode_btn")
+                            modifier = Modifier
+                                .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
+                                .testTag("toggle_cli_mode_btn")
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_icon_terminal),
@@ -250,11 +288,15 @@ fun PianobarScreen(
 
                         Spacer(modifier = Modifier.width(4.dp))
 
-                        CastButton(modifier = Modifier.size(48.dp))
+                        if (!isTv) {
+                            CastButton(modifier = Modifier.size(48.dp))
+                        }
 
                         IconButton(
                             onClick = { showHistorySheet = true },
-                            modifier = Modifier.testTag("open_history_btn")
+                            modifier = Modifier
+                                .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
+                                .testTag("open_history_btn")
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_icon_history),
@@ -265,7 +307,9 @@ fun PianobarScreen(
 
                         IconButton(
                             onClick = { showSettingsSheet = true },
-                            modifier = Modifier.testTag("open_settings_btn")
+                            modifier = Modifier
+                                .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
+                                .testTag("open_settings_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
@@ -303,7 +347,7 @@ fun PianobarScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = horizontalPadding, vertical = if (isTv) 4.dp else 8.dp)
                     ) {
                         // Quick Station Selector Chips
                         Row(
@@ -316,6 +360,7 @@ fun PianobarScreen(
                                 val isSelected = station.id == state.currentStation?.id
                                 Surface(
                                     modifier = Modifier
+                                        .tvFocusHighlight(shape = RoundedCornerShape(20.dp), scaleOnFocus = 1.05f)
                                         .clip(RoundedCornerShape(20.dp))
                                         .then(
                                             if (isSlop && isSelected) {
@@ -419,7 +464,8 @@ fun PianobarScreen(
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
-                            }
+                            },
+                            playPauseFocusRequester = playPauseFocusRequester
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))

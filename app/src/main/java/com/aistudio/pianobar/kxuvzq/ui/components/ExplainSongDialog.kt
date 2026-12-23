@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.BodyFontFamily
 import com.aistudio.pianobar.kxuvzq.ui.theme.DisplayFontFamily
 import com.aistudio.pianobar.kxuvzq.ui.theme.MonoFontFamily
@@ -116,6 +117,7 @@ fun ExplainSongDialog(
                         onClick = onDismiss,
                         modifier = Modifier
                             .size(48.dp)
+                            .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
                             .testTag("explain_close_icon")
                     ) {
                         Icon(
@@ -232,7 +234,9 @@ fun ExplainSongDialog(
                                         ),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, PianoSurfaceBorder),
                                         shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier.testTag("explain_retry_button")
+                                        modifier = Modifier
+                                            .tvFocusHighlight(shape = RoundedCornerShape(6.dp))
+                                            .testTag("explain_retry_button")
                                     ) {
                                         Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -256,7 +260,9 @@ fun ExplainSongDialog(
 
                 Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvFocusHighlight(shape = RoundedCornerShape(8.dp), scaleOnFocus = 1.02f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PianoSurfaceElevated,
                         contentColor = TextPrimary

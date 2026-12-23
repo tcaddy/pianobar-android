@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.Station
+import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoCyan
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDarkBg
 import com.aistudio.pianobar.kxuvzq.ui.theme.PianoDragHandle
@@ -147,7 +148,8 @@ fun StationSelectionSheet(
                     OutlinedButton(
                         onClick = { showImportDialog = !showImportDialog },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PianoCyan),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.tvFocusHighlight(shape = RoundedCornerShape(12.dp))
                     ) {
                         Text(if (showImportDialog) "Close" else "Import")
                     }
@@ -162,7 +164,9 @@ fun StationSelectionSheet(
                             contentColor = if (showCreateForm) TextPrimary else PianoOnAccent
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("add_station_button")
+                        modifier = Modifier
+                            .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
+                            .testTag("add_station_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -417,6 +421,7 @@ fun StationSelectionSheet(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .tvFocusHighlight(shape = RoundedCornerShape(16.dp), scaleOnFocus = 1.01f)
                             .clip(RoundedCornerShape(16.dp))
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
@@ -497,7 +502,9 @@ fun StationSelectionSheet(
                             if (station.isCustom) {
                                 IconButton(
                                     onClick = { onDeleteStation(station.id) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
