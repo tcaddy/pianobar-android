@@ -30,7 +30,7 @@ Declared in `app/src/main/AndroidManifest.xml`:
 | `ACCESS_COARSE_LOCATION` | Chromecast device discovery on Android 12 and lower; `maxSdkVersion="32"` | Yes |
 | `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Android 13+/AGP-injected signature permission for dynamic receiver export hardening; app-scoped, not a runtime user permission | Yes, when app-scoped |
 
-Cast permissions are asked at runtime in `MainActivity` and selected by Android version in `CastPermissions.kt`. The script compares permission names only, so the `maxSdkVersion` bounds are not part of the allowlist match.
+Cast permissions are asked at runtime when the Cast button is first pressed (`CastButton.kt`) and selected by Android version in `CastPermissions.kt`. The script compares permission names only, so the `maxSdkVersion` bounds are not part of the allowlist match.
 
 Any new permission should be treated as a trust review event. CI fails if the merged APK permissions differ from this allowlist.
 

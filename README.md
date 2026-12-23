@@ -37,6 +37,9 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
   - Audio focus management for phone calls and headphone disconnects.
 - **Homescreen Widget**:
   - Now-playing info with artwork and Play/Pause, Skip Next, and Close controls.
+- **Chromecast**:
+  - Cast the current Pandora track to a Chromecast or Google Cast device from the cast button in the app bar.
+  - The app asks for the device-discovery permissions only when you press the cast button for the first time, not when the app opens.
 - **Android Auto**:
   - Browse and pick Pandora stations from the car display.
   - Voice search picks a station by name or genre.
@@ -57,7 +60,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 ## Minimal by Design / AI Studio Personal App
 
 - **No tracking or ads**: No analytics, crash-reporting SDKs, ad SDKs, or third-party trackers.
-- **Minimal permissions**: Only network/audio/foreground-service/notification permissions needed for Pandora streaming and media controls, plus the nearby-device/location permissions Chromecast discovery needs on Android versions that require them.
+- **Minimal permissions**: Only network/audio/foreground-service/notification permissions needed for Pandora streaming and media controls, plus the nearby-device/local-network/location permissions Chromecast discovery needs on Android versions that require them. The Chromecast permissions are requested on the first press of the cast button, not at app launch.
 - **Low overhead**: Lightweight Compose UI, no background telemetry, and R8 minification/resource shrinking enabled for release builds to keep download/runtime footprint small.
 - **AI Studio packaging**: Includes only the minimal Google build/plugin integration required for Google AI Studio export/signing workflows, so the owner can package and install it as a personal app.
 - **Trust audit**: See [TRUST_AUDIT.md](TRUST_AUDIT.md) for the permission/component allowlist, CI audit checks, and privacy review checklist.
