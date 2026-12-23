@@ -20,7 +20,7 @@ googleServices = "4.6.0"
 wiremockStandalone = "3.13.2"
 castFramework = "23.0.0"
 mediarouter = "1.9.1"
-appcompat = "1.7.1"
+appcompat = "1.8.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
