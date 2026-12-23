@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.pianobar.kxuvzq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 52
-    versionName = "52.0"
+    versionCode = 53
+    versionName = "53.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
