@@ -61,7 +61,7 @@ jobs:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       # app/build.gradle.kts points the debug signing config at
       # <rootDir>/debug.keystore, which is intentionally not checked in.
@@ -126,7 +126,7 @@ jobs:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Generate signing keystores
         env:
@@ -215,7 +215,7 @@ jobs:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Generate debug signing keystore
         run: |
