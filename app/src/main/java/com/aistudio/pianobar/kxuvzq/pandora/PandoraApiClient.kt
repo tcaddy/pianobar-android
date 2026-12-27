@@ -55,7 +55,7 @@ class PandoraApiClient(
 
     // Stored credentials for automatic session re-establishment after network reconnects (e.g. VPN/Tailscale)
     private var lastUsername: String? = null
-    private var lastPassword: String? = null
+    private var lastPassword: CharArray? = null
 
     fun resetNetworkConnections(cancelInFlight: Boolean = false) {
         try {
@@ -80,16 +80,17 @@ class PandoraApiClient(
         userId = null
         timeOffsetSec = 0L
         lastUsername = null
+        lastPassword?.fill('\u0000')
         lastPassword = null
         resetNetworkConnections(cancelInFlight = true)
     }
 
     suspend fun reauthenticateIfNeeded(): Boolean = withContext(Dispatchers.IO) {
         val user = lastUsername
-        val pass = lastPassword
-        if (!user.isNullOrBlank() && !pass.isNullOrBlank()) {
+        val passChars = lastPassword
+        if (!user.isNullOrBlank() && passChars != null && passChars.isNotEmpty()) {
             resetNetworkConnections()
-            val result = loginAndFetchStations(user, pass)
+            val result = loginAndFetchStations(user, String(passChars))
             result is PandoraAuthResult.Success
         } else {
             false
@@ -105,8 +106,10 @@ class PandoraApiClient(
     }
 
     suspend fun loginAndFetchStations(user: String, pass: String): PandoraAuthResult = withContext(Dispatchers.IO) {
+        val trimmedPass = pass.trim()
         lastUsername = user.trim()
-        lastPassword = pass.trim()
+        lastPassword?.fill('\u0000')
+        lastPassword = trimmedPass.toCharArray()
         try {
             // Step 0: auth.partnerLogin
             val partnerError = executePartnerLogin()
@@ -121,7 +124,7 @@ class PandoraApiClient(
             val userPayload = JSONObject().apply {
                 put("loginType", "user")
                 put("username", user.trim())
-                put("password", pass.trim())
+                put("password", trimmedPass)
                 put("partnerAuthToken", pToken)
                 put("syncTime", getCurrentSyncTime())
             }.toString()
@@ -249,7 +252,10 @@ class PandoraApiClient(
             val json = JSONObject(respBody)
 
             if (json.optString("stat") != "ok") {
-                Log.w("PandoraApiClient", "Failed to retrieve stations: $respBody")
+                Log.w(
+                    "PandoraApiClient",
+                    "Failed to retrieve stations: code=${json.optInt("code", 0)} message=${json.optString("message", "")}"
+                )
                 return@withContext emptyList()
             }
 
@@ -319,7 +325,10 @@ class PandoraApiClient(
 
             if (json.optString("stat") != "ok") {
                 val errCode = json.optInt("code", 0)
-                Log.w("PandoraApiClient", "Failed to retrieve playlist: $respBody")
+                Log.w(
+                    "PandoraApiClient",
+                    "Failed to retrieve playlist: code=$errCode message=${json.optString("message", "")}"
+                )
                 // Session expired / auth invalid -> re-authenticate and retry once
                 if (errCode == 1003 || errCode == 1001 || errCode == 1000) {
                     Log.i("PandoraApiClient", "Session token expired (code $errCode). Re-authenticating...")
@@ -508,7 +517,10 @@ class PandoraApiClient(
         val json = JSONObject(respBody)
         if (json.optString("stat") != "ok") {
             val errCode = json.optInt("code", 0)
-            Log.w("PandoraApiClient", "track.explainTrack failed: $respBody")
+            Log.w(
+                "PandoraApiClient",
+                "track.explainTrack failed: code=$errCode message=${json.optString("message", "")}"
+            )
             return null to errCode
         }
 

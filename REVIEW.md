@@ -24,8 +24,8 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | open |
 | BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | done |
 | BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | done |
-| BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | open |
-| SEC-1 | Security | API client keeps the plaintext password in memory and logs response bodies | Medium | open |
+| BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | done |
+| SEC-1 | Security | API client keeps the plaintext password in memory and logs response bodies | Medium | done |
 | SEC-2 | Honesty | "Secure Enclave" name and docs overstate StrongBox/TEE fallback | Low | open |
 | ARCH-1 | Architecture | `PianobarPlayerManager` is a 1,844-line God object | High | open |
 | ARCH-2 | Architecture | `PianobarWidgetProvider` is a 625-line provider with static caches | Medium | open |
@@ -207,7 +207,7 @@ Confirm there is no crash and the notification returns or the service stops.
 ### BUG-6: Encryption failure silently becomes an empty password
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `SecureEnclaveKeyStore.encrypt()` and `decrypt()` catch every
 exception, log it, and return `""`. `PianobarPreferences.password` then reads
 as `""`. On startup `initialize()` sees `isLoggedIn` with a blank password and
@@ -222,6 +222,14 @@ left signed in on screen but unable to play.
 flag and set a user-visible error that asks for login again. Do not store a
 secret that failed to encrypt.
 
+**Result:** `SecureEnclaveKeyStore` now throws `KeystoreFailure` on encrypt or
+decrypt errors. `PianobarPreferences` clears the stored secret and login flag
+and sets `credentialError`. `initialize()` copies that message into
+`state.error`, so the login dialog shows it. A failed encrypt stores no secret
+and `saveAccount()` returns false. Tests:
+`decryptFailure_clearsStoredSecretAndLoginFlag_andSetsCredentialError` and
+`encryptFailure_doesNotStoreSecretOrLoginFlag_andSetsCredentialError`.
+
 **Verification:** A Robolectric or instrumented test that forces a Keystore
 failure shows the error state and clears the login flag.
 
@@ -232,7 +240,7 @@ failure shows the error state and clears the login flag.
 ### SEC-1: API client keeps the plaintext password in memory and logs response bodies
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `PandoraApiClient` stores `lastUsername` and `lastPassword` as
 plain `String` fields for re-authentication. On non-OK playlist and explain
 responses it logs the whole response body (`Failed to retrieve playlist:
@@ -246,6 +254,12 @@ contain tokens or account details and end up in logcat.
 `CharArray` and clear it after login. Log the error `code` and `message`
 fields only, never the full body. Add a rule to the TRUST_AUDIT checklist for
 "no request or response bodies in logs".
+
+**Result:** `PandoraApiClient` holds the saved password in a `CharArray` and
+clears it in `clearSession()` and on the next login. Failure logs show only
+`code` and `message`, not the response body. The TRUST_AUDIT checklist now
+forbids request and response bodies in logs. Test:
+`failureResponses_logOnlyCodeAndMessage_notBody`.
 
 **Verification:** A code search for `respBody` in log calls finds none. A
 WireMock error test checks what is logged.

@@ -241,6 +241,7 @@ class PianobarPlayerManager internal constructor(
 
             val savedUser = prefs.username
             val savedPass = prefs.password
+            val credentialError = prefs.credentialError
             val isUserLoggedIn = prefs.isLoggedIn && savedUser.isNotBlank()
             val isHq = prefs.isHighQualityAudio
             val themeId = prefs.themeId
@@ -250,11 +251,15 @@ class PianobarPlayerManager internal constructor(
                     userEmail = savedUser,
                     isUserLoggedIn = isUserLoggedIn,
                     isHighQualityAudio = isHq,
-                    themeId = themeId
+                    themeId = themeId,
+                    error = credentialError ?: it.error
                 )
             }
 
             addLog("[i]", "pianobar v2026.10 (Pandora CLI Client) initialized.", LogType.INFO)
+            if (!credentialError.isNullOrBlank()) {
+                addLog("[!]", credentialError, LogType.WARNING)
+            }
             registerNetworkMonitor(context.applicationContext)
 
             if (castTransport == null && castTransportOverride == null) {
@@ -1372,7 +1377,10 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean, backgroundStreaming: Boolean) {
-        preferences?.saveAccount(user, pass, highQuality, backgroundStreaming)
+        val savedSecurely = preferences?.saveAccount(user, pass, highQuality, backgroundStreaming) ?: true
+        if (!savedSecurely) {
+            addLog("[!]", preferences?.credentialError ?: "Could not save password securely.", LogType.WARNING)
+        }
         val trimmedUser = user.trim()
         val isNowLoggedIn = trimmedUser.isNotBlank()
 
