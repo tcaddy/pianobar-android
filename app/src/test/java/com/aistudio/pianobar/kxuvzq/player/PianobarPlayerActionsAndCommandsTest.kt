@@ -139,12 +139,14 @@ class PianobarPlayerActionsAndCommandsTest {
 
     private fun startMockPandoraServer(
         recordedMethods: MutableList<String> = CopyOnWriteArrayList(),
+        isSubscriber: Boolean = false,
         userLoginHandler: () -> String = {
             JSONObject().apply {
                 put("stat", "ok")
                 put("result", JSONObject().apply {
                     put("userAuthToken", "utok")
                     put("userId", "u1")
+                    put("isSubscriber", isSubscriber)
                 })
             }.toString()
         },
@@ -553,7 +555,7 @@ class PianobarPlayerActionsAndCommandsTest {
             }
         )
         val failingManager = createManager(this, apiClient = PandoraApiClient(failLoginEndpoint))
-        failingManager.saveAndLoginAccount("bad@example.com", "wrong", highQuality = true, backgroundStreaming = true)
+        failingManager.saveAndLoginAccount("bad@example.com", "wrong", highQuality = true)
 
         val errDeadline = System.currentTimeMillis() + 5_000L
         while (failingManager.state.value.isBuffering && System.currentTimeMillis() < errDeadline) {
@@ -567,6 +569,7 @@ class PianobarPlayerActionsAndCommandsTest {
 
         // Valid login loads & alphabetizes stations, auto-selects first non-QuickMix station, then logout clears all
         val okEndpoint = startMockPandoraServer(
+            isSubscriber = true,
             stationsHandler = {
                 JSONArray().apply {
                     put(JSONObject().apply {
@@ -590,7 +593,7 @@ class PianobarPlayerActionsAndCommandsTest {
         )
         val engines = mutableListOf<FakePlaybackEngine>()
         val okManager = createManager(this, apiClient = PandoraApiClient(okEndpoint), engines = engines)
-        okManager.saveAndLoginAccount("listener@example.com", "secret", highQuality = true, backgroundStreaming = true)
+        okManager.saveAndLoginAccount("listener@example.com", "secret", highQuality = true)
 
         val okDeadline = System.currentTimeMillis() + 5_000L
         while (okManager.state.value.currentTrack?.id != "s-track-1" && System.currentTimeMillis() < okDeadline) {
@@ -603,12 +606,44 @@ class PianobarPlayerActionsAndCommandsTest {
         assertEquals(listOf("Ambient Mornings", "QuickMix", "Zebra Beats"), okManager.stations.value.map { it.name })
         assertEquals("a-tok", okManager.state.value.currentStation?.id)
         assertEquals("s-track-1", okManager.state.value.currentTrack?.id)
+        assertTrue(okManager.state.value.isSubscriber)
+        assertTrue(okManager.state.value.isHighQualityAudio)
 
         okManager.logoutAccount()
         assertFalse(okManager.state.value.isUserLoggedIn)
+        assertFalse(okManager.state.value.isSubscriber)
         assertEquals("", okManager.state.value.userEmail)
         assertNull(okManager.state.value.currentStation)
         assertNull(okManager.state.value.currentTrack)
         assertTrue(okManager.stations.value.isEmpty())
+    }
+
+    @Test
+    fun saveAndLoginAccount_marksFreeAccountAndDisablesHighQuality() = runTest {
+        val freeEndpoint = startMockPandoraServer(
+            isSubscriber = false,
+            stationsHandler = {
+                JSONArray().put(JSONObject().apply {
+                    put("stationToken", "free-tok")
+                    put("stationName", "Free Radio")
+                })
+            },
+            playlistHandler = { listOf(sampleTrack("free-1")) }
+        )
+        val manager = createManager(this, apiClient = PandoraApiClient(freeEndpoint))
+        manager.saveAndLoginAccount("free@example.com", "secret", highQuality = true)
+
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (manager.state.value.currentTrack?.id != "free-1" && System.currentTimeMillis() < deadline) {
+            advanceTimeBy(30L)
+            runCurrent()
+            Thread.sleep(10)
+        }
+
+        assertTrue(manager.state.value.isUserLoggedIn)
+        assertFalse(manager.state.value.isSubscriber)
+        assertFalse(manager.state.value.isHighQualityAudio)
+        manager.stopPlayback()
+        server?.stop(0)
     }
 }

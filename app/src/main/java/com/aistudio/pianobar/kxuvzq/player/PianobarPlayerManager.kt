@@ -84,7 +84,6 @@ class PianobarPlayerManager internal constructor(
     private var pendingLoginUser: String? = null
     private var pendingLoginPass: String? = null
     private var pendingLoginHq: Boolean = true
-    private var pendingLoginBg: Boolean = true
 
     // Callbacks for service synchronization
     var onStateChanged: ((PlayerState) -> Unit)? = null
@@ -274,7 +273,7 @@ class PianobarPlayerManager internal constructor(
 
             if (isUserLoggedIn && savedPass.isNotBlank()) {
                 addLog("[i]", "Authenticating with stored credentials for $savedUser...", LogType.INFO)
-                saveAndLoginAccount(savedUser, savedPass, isHq, prefs.isBackgroundStreaming)
+                saveAndLoginAccount(savedUser, savedPass, isHq)
             } else {
                 addLog("[?]", "No credentials configured. Please sign in to Pandora to load stations.", LogType.PROMPT)
             }
@@ -302,7 +301,7 @@ class PianobarPlayerManager internal constructor(
                             delay(600L)
                             if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
                                 addLog("[#]", "Network restored. Retrying Pandora authentication...", LogType.INFO)
-                                saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+                                saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
                                 return@launch
                             }
                             val shouldAutoRecover = _state.value.isUserLoggedIn &&
@@ -480,7 +479,10 @@ class PianobarPlayerManager internal constructor(
                         break
                     }
                     try {
-                        liveTracks = pandoraApiClient.fetchStationPlaylist(station.id)
+                        liveTracks = pandoraApiClient.fetchStationPlaylist(
+                            station.id,
+                            highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                        )
                         lastError = null
                         if (liveTracks.isNotEmpty()) break
                     } catch (e: Exception) {
@@ -553,7 +555,10 @@ class PianobarPlayerManager internal constructor(
             activeFetchStationId = stationId
             playlistFetchJob = scope.launch {
                 try {
-                    val moreTracks = pandoraApiClient.fetchStationPlaylist(stationId)
+                    val moreTracks = pandoraApiClient.fetchStationPlaylist(
+                        stationId,
+                        highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                    )
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
                         addLog("[i]", "Replenished playlist with ${moreTracks.size} additional tracks from Pandora.", LogType.INFO)
@@ -981,7 +986,7 @@ class PianobarPlayerManager internal constructor(
 
     fun togglePlayPause() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         val player = playbackEngine
@@ -1005,7 +1010,7 @@ class PianobarPlayerManager internal constructor(
 
     fun play() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         if (_state.value.isCasting) {
@@ -1161,7 +1166,7 @@ class PianobarPlayerManager internal constructor(
     fun skipNext() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
             addLog("[n]", "Retrying Pandora login & station sync...", LogType.COMMAND)
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         val station = _state.value.currentStation ?: _stations.value.firstOrNull() ?: return
@@ -1376,8 +1381,8 @@ class PianobarPlayerManager internal constructor(
         addLog("[q]", "Toggled QuickMix inclusion for station.", LogType.COMMAND)
     }
 
-    fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean, backgroundStreaming: Boolean) {
-        val savedSecurely = preferences?.saveAccount(user, pass, highQuality, backgroundStreaming) ?: true
+    fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean) {
+        val savedSecurely = preferences?.saveAccount(user, pass, highQuality) ?: true
         if (!savedSecurely) {
             addLog("[!]", preferences?.credentialError ?: "Could not save password securely.", LogType.WARNING)
         }
@@ -1411,7 +1416,6 @@ class PianobarPlayerManager internal constructor(
         pendingLoginUser = trimmedUser
         pendingLoginPass = pass.trim()
         pendingLoginHq = highQuality
-        pendingLoginBg = backgroundStreaming
 
         _state.update {
             it.copy(
@@ -1434,6 +1438,12 @@ class PianobarPlayerManager internal constructor(
                     networkInvalidatedPlaylist = false
                     addLog("[#]", "Pandora authentication succeeded (User ID: ${authResult.userId})", LogType.INFO)
                     addLog("[#]", "Blowfish session established. Syncing station list...", LogType.INFO)
+                    _state.update {
+                        it.copy(
+                            isSubscriber = authResult.isSubscriber,
+                            isHighQualityAudio = authResult.isSubscriber && pendingLoginHq
+                        )
+                    }
 
                     if (authResult.stations.isNotEmpty()) {
                         val sortedStations = authResult.stations.sortedWith(
@@ -1508,6 +1518,7 @@ class PianobarPlayerManager internal constructor(
             it.copy(
                 userEmail = "",
                 isUserLoggedIn = false,
+                isSubscriber = false,
                 currentStation = null,
                 currentTrack = null,
                 isPlaying = false,

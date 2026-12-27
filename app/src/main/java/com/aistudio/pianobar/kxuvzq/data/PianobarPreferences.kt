@@ -20,7 +20,6 @@ class PianobarPreferences(
         private const val KEY_ENCRYPTED_SECRET = "key_pandora_enclave_secret"
         private const val KEY_IS_LOGGED_IN = "key_is_logged_in"
         private const val KEY_HIGH_QUALITY = "key_high_quality"
-        private const val KEY_BACKGROUND_STREAMING = "key_background_streaming"
         private const val KEY_LAST_STATION_ID = "key_last_station_id"
         private const val KEY_THEME_ID = "key_theme_id"
         private const val KEY_SLEEP_TIMER_END_AT = "key_sleep_timer_end_at"
@@ -90,10 +89,6 @@ class PianobarPreferences(
         get() = prefs.getBoolean(KEY_HIGH_QUALITY, true)
         set(value) = prefs.edit { putBoolean(KEY_HIGH_QUALITY, value) }
 
-    var isBackgroundStreaming: Boolean
-        get() = prefs.getBoolean(KEY_BACKGROUND_STREAMING, true)
-        set(value) = prefs.edit { putBoolean(KEY_BACKGROUND_STREAMING, value) }
-
     /** Stable id from PianobarThemes; survives sign-out and app restarts. */
     var themeId: String
         get() = prefs.getString(KEY_THEME_ID, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID
@@ -108,7 +103,7 @@ class PianobarPreferences(
      * Stores credentials with the secret password/token encrypted via hardware StrongBox/TEE.
      * Returns false and stores no secret if encryption fails.
      */
-    fun saveAccount(user: String, pass: String, highQuality: Boolean, backgroundStreaming: Boolean): Boolean {
+    fun saveAccount(user: String, pass: String, highQuality: Boolean): Boolean {
         val encryptedSecret = if (pass.isNotEmpty()) {
             try {
                 encryptSecret(pass)
@@ -119,7 +114,6 @@ class PianobarPreferences(
                     remove(KEY_ENCRYPTED_SECRET)
                     putBoolean(KEY_IS_LOGGED_IN, false)
                     putBoolean(KEY_HIGH_QUALITY, highQuality)
-                    putBoolean(KEY_BACKGROUND_STREAMING, backgroundStreaming)
                 }
                 credentialError = "Could not save password securely. Please sign in again."
                 return false
@@ -131,7 +125,6 @@ class PianobarPreferences(
             putString(KEY_ENCRYPTED_SECRET, encryptedSecret)
             putBoolean(KEY_IS_LOGGED_IN, user.isNotBlank())
             putBoolean(KEY_HIGH_QUALITY, highQuality)
-            putBoolean(KEY_BACKGROUND_STREAMING, backgroundStreaming)
         }
         return true
     }

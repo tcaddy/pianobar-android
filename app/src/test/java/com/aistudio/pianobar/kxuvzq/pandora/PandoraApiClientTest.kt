@@ -388,4 +388,81 @@ class PandoraApiClientTest {
         assertTrue(logs.any { it.contains("track.explainTrack failed: code=1000") })
         assertFalse(logs.any { it.contains("BODY_SECRET_MARKER") })
     }
+
+    @Test
+    fun login_requestsAndParsesSubscriberStatus_andPlaylistQualityFollowsPreference() = runBlocking {
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.partnerLogin"))
+                .willReturn(aResponse().withStatus(200).withBody(partnerOkJson()))
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.userLogin"))
+                .willReturn(
+                    aResponse().withStatus(200).withBody(
+                        JSONObject().apply {
+                            put("stat", "ok")
+                            put("result", JSONObject().apply {
+                                put("userAuthToken", "utok")
+                                put("userId", "u1")
+                                put("isSubscriber", true)
+                            })
+                        }.toString()
+                    )
+                )
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("user.getStationList"))
+                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{"stations":[]}}"""))
+        )
+        val playlistBody = JSONObject().apply {
+            put("stat", "ok")
+            put("result", JSONObject().apply {
+                put("items", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("songName", "Quality Test")
+                        put("artistName", "Artist")
+                        put("albumName", "Album")
+                        put("trackToken", "tok-q")
+                        put("songDuration", 180L)
+                        put("audioUrlMap", JSONObject().apply {
+                            put("highQuality", JSONObject().apply {
+                                put("audioUrl", "http://audio.example.com/hq.mp3")
+                                put("encoding", "mp3")
+                                put("bitrate", "192")
+                            })
+                            put("mediumQuality", JSONObject().apply {
+                                put("audioUrl", "http://audio.example.com/std.aac")
+                                put("encoding", "aacplus")
+                                put("bitrate", "64")
+                            })
+                        })
+                    })
+                })
+            })
+        }.toString()
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(aResponse().withStatus(200).withBody(playlistBody))
+        )
+
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        val login = api.loginAndFetchStations("user@example.com", "secret")
+        assertTrue(login is PandoraAuthResult.Success)
+        assertTrue((login as PandoraAuthResult.Success).isSubscriber)
+
+        val loginRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("auth.userLogin"))
+        ).single()
+        assertTrue(decryptClientPayload(loginRequest.bodyAsString).getBoolean("returnIsSubscriber"))
+
+        val highQuality = api.fetchStationPlaylist("st-1", highQuality = true)
+        assertEquals("https://audio.example.com/hq.mp3", highQuality.single().streamUrl)
+        val standard = api.fetchStationPlaylist("st-1", highQuality = false)
+        assertEquals("https://audio.example.com/std.aac", standard.single().streamUrl)
+    }
 }
