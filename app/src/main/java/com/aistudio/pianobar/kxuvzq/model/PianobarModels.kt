@@ -95,6 +95,7 @@ data class PlayerState(
     val logs: List<PianobarLog> = emptyList(),
     val userEmail: String = "",
     val isUserLoggedIn: Boolean = false,
+    val isSubscriber: Boolean = false,
     val isHighQualityAudio: Boolean = true,
     val themeId: String = "midnight",
     val sleepTimerRemainingSeconds: Long = 0L,

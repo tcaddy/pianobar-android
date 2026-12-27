@@ -406,12 +406,25 @@ fun SettingsSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("High Quality Audio (AAC 192 kbps)", color = TextPrimary, fontSize = 14.sp)
-                            Text("Pandora One high bitrate audio streaming", color = TextSecondary, fontSize = 12.sp)
+                            Text(
+                                "High Quality Audio (AAC 192 kbps)",
+                                color = if (state.isSubscriber) TextPrimary else TextSecondary,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                if (state.isSubscriber) {
+                                    "Pandora Plus/Premium high bitrate audio streaming"
+                                } else {
+                                    "Requires Pandora Plus or Premium. Free accounts use standard quality."
+                                },
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
                         Switch(
-                            checked = highQualityAudio,
-                            onCheckedChange = { highQualityAudio = it },
+                            checked = state.isSubscriber && highQualityAudio,
+                            onCheckedChange = { if (state.isSubscriber) highQualityAudio = it },
+                            enabled = state.isSubscriber,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = PianoOnSuccess,
                                 checkedTrackColor = PianoGreen,

@@ -21,7 +21,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | --- | --- | --- | --- | --- |
 | BUG-1 | Behaviour | History love button loves the current song, not the row | High | done |
 | BUG-2 | Behaviour | Station create/delete/QuickMix are local only, not Pandora calls | High | open |
-| BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | open |
+| BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | in progress |
 | BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | done |
 | BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | done |
 | BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | done |
@@ -119,7 +119,7 @@ names and payloads.
 ### BUG-3: "High Quality Audio" and "Background Streaming" settings do nothing
 
 **Priority:** High
-**Status:** open
+**Status:** in progress
 **Evidence:** `PianobarPreferences.isHighQualityAudio` is saved and copied to
 `PlayerState`, but `PandoraApiClient.parsePlaylistTracks()` always picks
 `highQuality` first and `fetchStationPlaylist()` takes no quality argument.
@@ -135,6 +135,8 @@ changed audio quality or the background service, but nothing changed.
 `mediumQuality`/`lowQuality` keys or select the right entry from
 `audioUrlMap`), or remove the switch. For background streaming, either honour
 the preference or remove it. Do not pass a hard-coded `true` when logging in.
+
+**Result (partial):** High Quality Audio now uses the Pandora subscription status. Login requests `returnIsSubscriber: true` and reads `isSubscriber`. The setting is disabled with a Plus/Premium message for free accounts, and playlist selection uses `highQuality` only when the account is a subscriber and the switch is on; otherwise it uses `mediumQuality`/`lowQuality`. Background Streaming still needs a decision.
 
 **Verification:** An API test with a `audioUrlMap` of both qualities returns
 the URL that matches the preference. A preferences test confirms login from

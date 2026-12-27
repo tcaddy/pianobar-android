@@ -17,7 +17,8 @@ sealed class PandoraAuthResult {
     data class Success(
         val userAuthToken: String,
         val userId: String,
-        val stations: List<Station>
+        val stations: List<Station>,
+        val isSubscriber: Boolean = false
     ) : PandoraAuthResult()
 
     data class Error(val message: String, val code: Int? = null) : PandoraAuthResult()
@@ -126,6 +127,7 @@ class PandoraApiClient(
                 put("username", user.trim())
                 put("password", trimmedPass)
                 put("partnerAuthToken", pToken)
+                put("returnIsSubscriber", true)
                 put("syncTime", getCurrentSyncTime())
             }.toString()
 
@@ -163,6 +165,7 @@ class PandoraApiClient(
             val resultObj = json.getJSONObject("result")
             val uAuthToken = resultObj.getString("userAuthToken")
             val uId = resultObj.getString("userId")
+            val isSubscriber = resultObj.optBoolean("isSubscriber", false)
 
             this@PandoraApiClient.userAuthToken = uAuthToken
             this@PandoraApiClient.userId = uId
@@ -173,7 +176,8 @@ class PandoraApiClient(
             PandoraAuthResult.Success(
                 userAuthToken = uAuthToken,
                 userId = uId,
-                stations = stations
+                stations = stations,
+                isSubscriber = isSubscriber
             )
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error in login flow", e)
@@ -289,7 +293,7 @@ class PandoraApiClient(
         }
     }
 
-    suspend fun fetchStationPlaylist(stationTokenOrId: String): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun fetchStationPlaylist(stationTokenOrId: String, highQuality: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
         if (userAuthToken == null || partnerId == null) {
             if (!reauthenticateIfNeeded()) {
                 return@withContext emptyList()
@@ -333,13 +337,13 @@ class PandoraApiClient(
                 if (errCode == 1003 || errCode == 1001 || errCode == 1000) {
                     Log.i("PandoraApiClient", "Session token expired (code $errCode). Re-authenticating...")
                     if (reauthenticateIfNeeded()) {
-                        return@withContext fetchStationPlaylistInternal(stationTokenOrId)
+                        return@withContext fetchStationPlaylistInternal(stationTokenOrId, highQuality)
                     }
                 }
                 return@withContext emptyList()
             }
 
-            parsePlaylistTracks(json, stationTokenOrId)
+            parsePlaylistTracks(json, stationTokenOrId, highQuality)
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error fetching playlist: ${e.message}. Attempting network reset and re-auth...", e)
             resetNetworkConnections()
@@ -347,7 +351,7 @@ class PandoraApiClient(
             try {
                 if (reauthenticateIfNeeded()) {
                     Log.i("PandoraApiClient", "Re-authenticated after network error. Retrying playlist fetch...")
-                    return@withContext fetchStationPlaylistInternal(stationTokenOrId)
+                    return@withContext fetchStationPlaylistInternal(stationTokenOrId, highQuality)
                 }
             } catch (retryEx: Exception) {
                 Log.e("PandoraApiClient", "Retry failed: ${retryEx.message}")
@@ -356,7 +360,7 @@ class PandoraApiClient(
         }
     }
 
-    private fun fetchStationPlaylistInternal(stationTokenOrId: String): List<Track> {
+    private fun fetchStationPlaylistInternal(stationTokenOrId: String, highQuality: Boolean): List<Track> {
         val uToken = userAuthToken ?: return emptyList()
         val pId = partnerId ?: return emptyList()
         val uId = userId ?: ""
@@ -383,10 +387,10 @@ class PandoraApiClient(
         }
         val json = JSONObject(respBody)
         if (json.optString("stat") != "ok") return emptyList()
-        return parsePlaylistTracks(json, stationTokenOrId)
+        return parsePlaylistTracks(json, stationTokenOrId, highQuality)
     }
 
-    private fun parsePlaylistTracks(json: JSONObject, stationTokenOrId: String): List<Track> {
+    private fun parsePlaylistTracks(json: JSONObject, stationTokenOrId: String, highQuality: Boolean): List<Track> {
         val resultObj = json.optJSONObject("result") ?: return emptyList()
         val itemsArray = resultObj.optJSONArray("items") ?: return emptyList()
         val tracks = mutableListOf<Track>()
@@ -407,12 +411,11 @@ class PandoraApiClient(
             var audioBitrate = "128 kbps"
             if (item.has("audioUrlMap")) {
                 val urlMap = item.getJSONObject("audioUrlMap")
-                val qualityKey = when {
-                    urlMap.has("highQuality") -> "highQuality"
-                    urlMap.has("mediumQuality") -> "mediumQuality"
-                    urlMap.has("lowQuality") -> "lowQuality"
-                    else -> null
-                }
+                val qualityKey = (if (highQuality) {
+                    listOf("highQuality", "mediumQuality", "lowQuality")
+                } else {
+                    listOf("mediumQuality", "lowQuality", "highQuality")
+                }).firstOrNull { urlMap.has(it) }
                 if (qualityKey != null) {
                     val qObj = urlMap.getJSONObject(qualityKey)
                     streamUrl = httpsUrl(qObj.optString("audioUrl", ""))

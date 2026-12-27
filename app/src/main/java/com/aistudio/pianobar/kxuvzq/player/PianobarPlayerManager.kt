@@ -480,7 +480,10 @@ class PianobarPlayerManager internal constructor(
                         break
                     }
                     try {
-                        liveTracks = pandoraApiClient.fetchStationPlaylist(station.id)
+                        liveTracks = pandoraApiClient.fetchStationPlaylist(
+                            station.id,
+                            highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                        )
                         lastError = null
                         if (liveTracks.isNotEmpty()) break
                     } catch (e: Exception) {
@@ -553,7 +556,10 @@ class PianobarPlayerManager internal constructor(
             activeFetchStationId = stationId
             playlistFetchJob = scope.launch {
                 try {
-                    val moreTracks = pandoraApiClient.fetchStationPlaylist(stationId)
+                    val moreTracks = pandoraApiClient.fetchStationPlaylist(
+                        stationId,
+                        highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                    )
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
                         addLog("[i]", "Replenished playlist with ${moreTracks.size} additional tracks from Pandora.", LogType.INFO)
@@ -1434,6 +1440,12 @@ class PianobarPlayerManager internal constructor(
                     networkInvalidatedPlaylist = false
                     addLog("[#]", "Pandora authentication succeeded (User ID: ${authResult.userId})", LogType.INFO)
                     addLog("[#]", "Blowfish session established. Syncing station list...", LogType.INFO)
+                    _state.update {
+                        it.copy(
+                            isSubscriber = authResult.isSubscriber,
+                            isHighQualityAudio = authResult.isSubscriber && pendingLoginHq
+                        )
+                    }
 
                     if (authResult.stations.isNotEmpty()) {
                         val sortedStations = authResult.stations.sortedWith(
@@ -1508,6 +1520,7 @@ class PianobarPlayerManager internal constructor(
             it.copy(
                 userEmail = "",
                 isUserLoggedIn = false,
+                isSubscriber = false,
                 currentStation = null,
                 currentTrack = null,
                 isPlaying = false,
