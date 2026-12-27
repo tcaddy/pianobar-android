@@ -1,7 +1,7 @@
 package com.aistudio.pianobar.kxuvzq.cast
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
@@ -90,7 +90,7 @@ internal class CastSdkTransport(context: Context) : CastTransport {
             putString(MediaMetadata.KEY_ARTIST, track.artist)
             putString(MediaMetadata.KEY_ALBUM_TITLE, track.album)
             if (track.artworkUrl.isNotBlank()) {
-                addImage(WebImage(Uri.parse(track.artworkUrl)))
+                addImage(WebImage(track.artworkUrl.toUri()))
             }
         }
         val mediaInfo = MediaInfo.Builder(track.streamUrl)

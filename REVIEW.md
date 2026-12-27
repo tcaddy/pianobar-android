@@ -1,0 +1,902 @@
+# Code review: Pianobar for Android
+
+Source: static review on 2026-12-27. I read the manifest, Gradle files, CI
+workflow, scripts, docs, all main Kotlin sources, and the unit test files. I did
+not run the app on a device, run the full test suite, or run lint for this
+review. Each item says what I saw in the code.
+
+Each item has an ID. Set `Status:` to `open`, `in progress`, `done`, or
+`wontfix`. Add a short note under `Result:` when an item is done or skipped.
+
+Status values: `open` (not started), `in progress`, `done`, `wontfix`.
+
+## Summary
+
+| ID | Area | Item | Priority | Status |
+| --- | --- | --- | --- | --- |
+| BUG-1 | Behaviour | History love button loves the current song, not the row | High | open |
+| BUG-2 | Behaviour | Station create/delete/QuickMix are local only, not Pandora calls | High | open |
+| BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | open |
+| BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | open |
+| BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | open |
+| BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | open |
+| SEC-1 | Security | API client keeps the plaintext password in memory and logs response bodies | Medium | open |
+| SEC-2 | Honesty | "Secure Enclave" name and docs overstate StrongBox/TEE fallback | Low | open |
+| ARCH-1 | Architecture | `PianobarPlayerManager` is a 1,844-line God object | High | open |
+| ARCH-2 | Architecture | `PianobarWidgetProvider` is a 625-line provider with static caches | Medium | open |
+| ARCH-3 | Architecture | Artwork fetch, retry, and theming are written twice | Medium | open |
+| ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | open |
+| ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | open |
+| ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | open |
+| ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | open |
+| ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
+| ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | open |
+| UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | open |
+| UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
+| UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
+| UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | open |
+| BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
+| BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
+| CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | open |
+| CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | open |
+| CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | open |
+| CI-4 | CI | No coverage gate, no on-device test job | Low | open |
+| TEST-1 | Tests | Two test files are named `*CoverageTest` and test many screens at once | Low | open |
+| TEST-2 | Tests | Tests share the global singleton and static widget state | Medium | open |
+| REPO-1 | Repo | No LICENSE, no `.editorconfig`, no formatter or static-analysis config | Medium | in progress |
+| DOC-1 | Docs | README "Building from Source" skips prerequisites and uses `gradle` | Low | done |
+| DOC-2 | Docs | TRUST_AUDIT "Remaining lint" section does not match the current tree | Low | done |
+| DOC-3 | Docs | `metadata.json` and `.env.example` advertise Gemini, which the app never uses | Low | open |
+
+---
+
+## Behaviour and correctness
+
+### BUG-1: History love button loves the current song, not the row
+
+**Priority:** High
+**Status:** open
+**Evidence:** `HistorySheet` calls `onToggleLove(track)` for a history row.
+`PianobarScreen` passes `onToggleLove = { track -> playerManager.loveCurrentTrack() }`
+and ignores `track`. `loveCurrentTrack()` reads `_state.value.currentTrack`.
+
+**Why it matters:** Tapping the heart on an older history row changes the love
+state of the song that is playing now. The row the user tapped does not change.
+
+**Suggested fix:** Add a per-track action to `PianobarPlayerManager` (for example
+`setTrackLoved(track, loved)`) that updates the track ID in
+`lovedTrackIds` and sends `addFeedback` for the correct station and track. Use
+it from history. Keep `loveCurrentTrack()` as a thin caller.
+
+**Verification:** A test where the current track is A and a history row is B.
+Tapping love on B changes only B. A UI test clicks a history row's heart and
+checks the row icon and the API call.
+
+---
+
+### BUG-2: Station create/delete/QuickMix are local only, not Pandora calls
+
+**Priority:** High
+**Status:** open
+**Evidence:** `StationRepository.createCustomStation()` builds a `Station`
+with id `station_custom_<millis>` and `isQuickMix = true`. It makes no network
+call. `PianobarPlayerManager.createCustomStation()`, `deleteStation()`, and
+`toggleStationQuickMix()` only change `_stations`. There is no
+`station.createStation` or delete call in `PandoraApiClient`. On an account
+with no stations, `saveAndLoginAccount` creates a local "`<user>'s Radio`"
+station and selects it. `selectStation` then calls
+`pandoraApiClient.fetchStationPlaylist("station_custom_...")`, which Pandora
+cannot know.
+
+**Why it matters:** The UI promises to create, delete, and edit stations on
+the user's Pandora account. The changes vanish on the next login, and the new
+station cannot play. This violates the repo rule against fake implementations.
+
+**Suggested fix:** Pick one:
+- Implement the real `station.createStation`, `station.deleteStation`,
+  `station.renameStation`, and QuickMix calls, then refetch the station list.
+- Or remove these controls until the API calls exist, and show a clear message
+  when the account has no stations instead of inventing a local one.
+
+**Verification:** Create a station, reload stations, confirm it is on the
+server. Delete it and confirm the same. A WireMock test asserts the RPC method
+names and payloads.
+
+---
+
+### BUG-3: "High Quality Audio" and "Background Streaming" settings do nothing
+
+**Priority:** High
+**Status:** open
+**Evidence:** `PianobarPreferences.isHighQualityAudio` is saved and copied to
+`PlayerState`, but `PandoraApiClient.parsePlaylistTracks()` always picks
+`highQuality` first and `fetchStationPlaylist()` takes no quality argument.
+`PianobarPreferences.isBackgroundStreaming` is saved and shown in
+`SettingsSheet`, but no code reads it to change behaviour. The foreground
+service always runs. `PianobarScreen` also passes `backgroundStreaming = true`
+from the login dialog, ignoring the saved value.
+
+**Why it matters:** Two visible switches do nothing. The user thinks they
+changed audio quality or the background service, but nothing changed.
+
+**Suggested fix:** Pass the quality choice into playlist parsing (request
+`mediumQuality`/`lowQuality` keys or select the right entry from
+`audioUrlMap`), or remove the switch. For background streaming, either honour
+the preference or remove it. Do not pass a hard-coded `true` when logging in.
+
+**Verification:** An API test with a `audioUrlMap` of both qualities returns
+the URL that matches the preference. A preferences test confirms login from
+the dialog keeps the saved background setting.
+
+---
+
+### BUG-4: Love toggle and bookmark log do not match server state
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `loveCurrentTrack()` toggles the local `lovedTrackIds`, but the
+"unlove" branch only logs. It calls `addFeedback(..., true)` only when adding.
+`bookmarkTrack()` toggles `bookmarkedTrackIds`, then always logs
+`Bookmarked song ...` even when the ID was removed. It also sends
+`addSongBookmark` on both toggle directions.
+
+**Why it matters:** The UI says "unbookmarked" is impossible and sends a
+bookmark call for an unbookmark. Server and local state can disagree after
+unlove or restart.
+
+**Suggested fix:** Decide what "unlove" means. Pandora has feedback deletion
+APIs (`station.deleteFeedback`) or add-only feedback. Make the menu action
+add-only if there is no delete call. Log "Removed bookmark" when the toggle
+turns off, and only call the bookmark API when adding (or implement the delete
+call).
+
+**Verification:** Unit tests for add and remove paths assert both the local
+set and the API call.
+
+---
+
+### BUG-5: Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START`
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PianobarPlaybackService.onStartCommand()` calls
+`startForegroundNotification()` only when `intent?.action == ACTION_START`. It
+always returns `START_STICKY`. The service is started with
+`startForegroundService()` on Android 8+. After a process kill, Android can
+call `onStartCommand(null)`.
+
+**Why it matters:** On Android 8+, a service started with
+`startForegroundService()` must call `startForeground()` within a short time.
+A null-intent restart that skips it can throw a background-service exception
+or show an ANR. This needs a device test to confirm.
+
+**Suggested fix:** Either call `startForegroundNotification()` for every start
+(including `intent == null`) or return `START_NOT_STICKY` and let the explicit
+`ACTION_START` path start playback again. If nothing is playing, stop the
+service instead of staying alive.
+
+**Verification:** Kill the process during playback on a device or emulator.
+Confirm there is no crash and the notification returns or the service stops.
+
+---
+
+### BUG-6: Encryption failure silently becomes an empty password
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `SecureEnclaveKeyStore.encrypt()` and `decrypt()` catch every
+exception, log it, and return `""`. `PianobarPreferences.password` then reads
+as `""`. On startup `initialize()` sees `isLoggedIn` with a blank password and
+skips auto-login; no error is shown.
+
+**Why it matters:** A Keystore failure (backup restore, key invalidated,
+StrongBox issue) loses the saved password with no explanation. The user is
+left signed in on screen but unable to play.
+
+**Suggested fix:** Return a result or throw a typed exception to
+`PianobarPreferences`. On decrypt failure, clear the stored secret and login
+flag and set a user-visible error that asks for login again. Do not store a
+secret that failed to encrypt.
+
+**Verification:** A Robolectric or instrumented test that forces a Keystore
+failure shows the error state and clears the login flag.
+
+---
+
+## Security and honesty
+
+### SEC-1: API client keeps the plaintext password in memory and logs response bodies
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PandoraApiClient` stores `lastUsername` and `lastPassword` as
+plain `String` fields for re-authentication. On non-OK playlist and explain
+responses it logs the whole response body (`Failed to retrieve playlist:
+$respBody`). `explainTrackInternal` does the same.
+
+**Why it matters:** The plaintext password is kept for the whole session even
+though `PianobarPreferences` encrypts it on disk. Server error bodies can
+contain tokens or account details and end up in logcat.
+
+**Suggested fix:** Keep secrets only as long as needed, or hold them in a
+`CharArray` and clear it after login. Log the error `code` and `message`
+fields only, never the full body. Add a rule to the TRUST_AUDIT checklist for
+"no request or response bodies in logs".
+
+**Verification:** A code search for `respBody` in log calls finds none. A
+WireMock error test checks what is logged.
+
+---
+
+### SEC-2: "Secure Enclave" name and docs overstate the hardware guarantee
+
+**Priority:** Low
+**Status:** open
+**Evidence:** The class is `SecureEnclaveKeyStore`, its KDoc says keys never
+leave "physical hardware isolation", and the settings UI says "Encrypted in
+Hardware Secure Enclave". Android has no Secure Enclave. It has the Android
+Keystore, which can use StrongBox or TEE. The code falls back to TEE (`catch`)
+and, on older API levels, to the software provider. The class name and the
+`SecureEnclave` log tag repeat the Apple term.
+
+**Why it matters:** Accuracy matters for a privacy-focused app. Users and
+reviewers may trust a hardware guarantee the fallback does not provide.
+
+**Suggested fix:** Rename to `KeystoreSecretStore` (or similar), and say
+"Android Keystore (StrongBox when available, TEE fallback)". Use the real
+backing (`StrongBox` or `TEE`) in the settings text, or keep the text simple:
+"Encrypted with Android Keystore (AES-256-GCM)".
+
+**Verification:** Read the settings text and class docs. No "Secure Enclave"
+claims remain.
+
+---
+
+## Architecture and code smells
+
+### ARCH-1: `PianobarPlayerManager` is a 1,844-line God object
+
+**Priority:** High
+**Status:** open
+**Evidence:** One class owns the state flow, station list, per-station
+playlists, login, network callback, stall recovery, auto-recovery rounds,
+audio focus glue, sleep timer, CLI command parser, theme switches,
+preferences, service start, widget updates, and Chromecast. It has about
+20 mutable fields and 6 `Job` fields. It calls static singletons directly
+(`PianobarPlaybackService`, `PianobarWidgetProvider`). It has 46 `notifyState()`
+calls and three public/test escape hatches.
+
+**Why it matters:** Any change touches a class where a recovery flag or job
+can be left in the wrong state. The test-only hooks exist because the class
+cannot be split or injected.
+
+**Suggested fix:** Extract pure collaborators, one at a time, behind the
+existing constructor injection:
+- `PlaylistQueue` (per-station queues, expiry, replenish flags)
+- `PlaybackRecovery` (failure counts, auto-recovery, network wait)
+- `SleepTimer`
+- `TerminalCommandParser` (pure `String -> Command`)
+- An `AppServices`/`Platform` interface for service start, widget update, and
+  wake lock
+
+Keep the public API of `PianobarPlayerManager` the same for this refactor.
+
+**Verification:** Existing player tests still pass after each extraction,
+and the manager drops under about 600 lines.
+
+---
+
+### ARCH-2: `PianobarWidgetProvider` is a 625-line provider with static caches
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** The companion object holds `widgetScope` (never cancelled), a
+`LinkedHashMap` of bitmaps, `cachedThemedArtwork`, `lastRenderKey`, in-flight
+state, and two `Any` locks. `lastRenderKey` is not keyed by context. Bitmaps
+are never recycled. The same class builds RemoteViews, maps themes to
+resources, loads artwork, and retries.
+
+**Why it matters:** Static mutable caches outlive the provider and can leak
+bitmaps. The lock and render-generation logic is hard to reason about. Test
+hooks are the main way to test it.
+
+**Suggested fix:** One app-scoped `ArtworkRepository` (or `ArtworkLoader`)
+that owns the cache, retry policy, and bitmaps, shared with the playback
+service (see ARCH-3). Keep `PianobarWidgetProvider` as a thin receiver that
+renders RemoteViews. Key caches by track URL and drop evicted bitmaps with
+`recycle()` only when no view may still use them.
+
+**Verification:** Widget Robolectric tests pass. A test with two different
+contexts or two theme changes shows no stale artwork.
+
+---
+
+### ARCH-3: Artwork fetch, retry, and theming are written twice
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PianobarPlaybackService.startServiceArtworkFetch()` and
+`PianobarWidgetProvider.ensureArtworkFetchStarted()` both call
+`Coil.imageLoader(...).execute(...)`, both build the same backoff array
+`longArrayOf(0L, 450L, 1_350L)`, both use `allowHardware(false)`, both check
+the current track URL, and both call `PianobarArtworkRenderer.renderThemedArtwork`
+with `targetPx = 320`/`cornerRadiusRatio = 0.08f` (service) or `160`/`0.16f`
+(widget). Retry constants differ (4×8s vs 3+5×6s).
+
+**Why it matters:** Two loaders race on the same URL, duplicate network calls,
+and drift in retry policy. Every artwork fix must be made twice.
+
+**Suggested fix:** Extract one `ArtworkStore` that accepts a URL and a size
+and publishes a `StateFlow<Bitmap?>`, with one retry policy. Both service and
+widget subscribe to it.
+
+**Verification:** A test with one track shows one image request and both the
+notification and widget get the bitmap.
+
+---
+
+### ARCH-4: `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** The encrypted POST pattern (build payload, encrypt, URL-encode
+`auth_token`/`partner_id`/`user_id`, build request, `.body?.string()`)
+appears in `loginAndFetchStations`, `fetchUserStations`,
+`fetchStationPlaylist`, `fetchStationPlaylistInternal`, `explainTrackInternal`,
+`addFeedback`, `addSongBookmark`, and `sleepSong`. `addFeedback`,
+`addSongBookmark`, and `sleepSong` call `httpClient.newCall(req).execute()`
+without `.use {}`, so the response body is not closed. Every failure path
+returns `emptyList()`, `null`, or `false`. Callers cannot tell "wrong
+password" from "no network" from "empty queue" (except login, which has a
+result type). All calls use the same hard-coded `User-Agent`.
+
+**Why it matters:** Response leaks can hold connections open. Silent failures
+become generic retry loops in the player manager. Copying the request block
+means a fix to headers, timeouts, or error handling must be made 8 times.
+
+**Suggested fix:** Add one private `postJson(method, payloadJson, auth)`
+helper using `.use {}` and returning a small `ApiResponse` (HTTP code, `stat`,
+`code`, `message`, body). Map errors to a sealed result. Keep `lastPassword`
+out of it (SEC-1). Keep one `USER_AGENT` constant.
+
+**Verification:** WireMock tests for each method check the request shape and
+that a 500, a 1002 auth error, and a network error are distinct results.
+
+---
+
+### ARCH-5: Every progress tick rebuilds the notification and MediaMetadata
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `startProgressTracker()` updates `currentPositionMs` and calls
+`notifyState()` every `PROGRESS_POLL_INTERVAL_MS` (500 ms). The playback
+service collects `playerManager.state` and, on every emission, calls
+`syncArtworkAndMetadata`, `updateMediaSessionPlaybackState`, and
+`updateNotification`. `addLog()` also calls `notifyState()`.
+
+**Why it matters:** The app posts a new notification and rebuilds metadata
+(including a bitmap lookup) twice a second while playing. That is wasted CPU,
+Binder calls, and battery, and can make the notification flicker.
+
+**Suggested fix:** Split the state, or use `map { ... }.distinctUntilChanged()`
+in the service for the fields that affect metadata and notifications (track,
+station, play/pause, buffering, theme, login). Keep position updates on a
+separate flow for the media session playback state (or update only when the
+second changes).
+
+**Verification:** A service test counts `notify`/metadata calls during a few
+progress updates and expects only position-driven updates to skip the
+notification.
+
+---
+
+### ARCH-6: `PlayerState` has 24 fields and carries logs and progress together
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `PlayerState` (24 fields) mixes playback, account, theme, sleep timer,
+history, logs, explanation, and casting in one data class. `PianobarLog` lives
+in the same state, with a global `AtomicLong` ID and a timestamp string
+formatted inside the manager.
+
+**Why it matters:** Every log or position change copies a 24-field object and
+notifies every collector. UI and widget code depend on unrelated fields.
+
+**Suggested fix:** Split into `PlaybackState`, `AccountState`, `UiPrefs`, and
+`LogState`, or at least keep logs and position in separate flows. Format log
+times at render time and use the injected clock.
+
+**Verification:** Existing tests compile after a small adapter; notification
+collector no longer fires on log lines.
+
+---
+
+### ARCH-7: No ViewModel layer, though README says MVVM and dependencies are present
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** README says "Architecture: MVVM with Kotlin Coroutines &
+StateFlow". There are no `ViewModel` imports in `app/src/main`. The app
+includes `androidx-lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`,
+and `lifecycle-runtime-ktx`, none of which are imported anywhere. Screens call
+`PianobarPlayerManager.getInstance()` directly.
+
+**Why it matters:** Docs and dependencies claim an architecture the code does
+not use. New contributors look for ViewModels that are not there.
+
+**Suggested fix:** Pick one:
+- Update README to describe what exists: "Singleton player manager with
+  StateFlow, consumed directly by Compose". Remove the unused lifecycle
+  dependencies (BUILD-1).
+- Or introduce real ViewModels that expose screen state and call the manager.
+
+**Verification:** README matches the code. `./gradlew :app:assembleDebug`
+still passes after dependency removal, and no import errors appear.
+
+---
+
+### ARCH-8: Over 30 test-only hooks live in production classes
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** Over 30 `*ForTesting` fields/methods: `lastMetadataForTesting`,
+`lastPlaybackStateForTesting`, `lastSessionActivityForTesting`,
+`lastMediaButtonReceiverForTesting`, `getArtworkSnapshotForTesting()`,
+`getSessionActivityForTesting()` in `PianobarPlaybackService`;
+`createForTesting`, `setStateForTesting`, `enqueueTracksForTesting` in
+`PianobarPlayerManager`; five cache/render helpers in
+`PianobarWidgetProvider`.
+
+**Why it matters:** Production classes keep test-only state in memory and
+expose internals just to observe them. Tests pass through the singleton, so
+they can affect each other.
+
+**Suggested fix:** Replace snapshot fields with real interfaces or state
+holders passed into the class (a `MediaSessionController` or a plain state
+snapshot). For the service, read `mediaSession?.controller?.metadata` and
+`playbackState` in tests (already the fallback in the getters). Move widget
+rendering into a testable `WidgetRenderer` object.
+
+**Verification:** Search for `ForTesting` returns only constructor factories,
+not mutable fields in production objects.
+
+---
+
+### ARCH-9: Fully qualified class names inline instead of imports
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `PianobarPlayerManager` uses
+`com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient`,
+`com.aistudio.pianobar.kxuvzq.data.PianobarPreferences`,
+`com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService`, and
+`com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider` inline many
+times. `PianobarPlaybackService` uses `@androidx.annotation.VisibleForTesting`
+and `PianobarScreen` uses
+`com.aistudio.pianobar.kxuvzq.ui.components.LoginDialog` inline.
+
+**Why it matters:** Lines are harder to scan, and moving classes needs more
+edits.
+
+**Suggested fix:** Import them at the top of each file.
+
+**Verification:** No `com.aistudio.` or `androidx.` prefixes in the body of
+methods.
+
+---
+
+## UI and accessibility
+
+### UI-1: Most visible UI text and content descriptions are hard-coded English
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `strings.xml` has 29 strings. The UI has dozens of hard-coded
+labels (for example `"Settings"`, `"Pandora Stations"`, `"Song History"`,
+`"Sleep Timer"`, `"Sign Out"`) and 22 `contentDescription = "..."` literals
+(for example `"History"`, `"Settings"`, `"CLI Toggle"`, `"Cast to device"`).
+The notification uses hard-coded `"Pause (p)"`, `"Skip (n)"`, `"Close"`, and
+`"Pandora Radio Client"`. Widget placeholders are also hard-coded. The old
+review marked localization done, but only login strings and the notification
+permission card moved.
+
+**Why it matters:** The app cannot be translated, and changing common words
+requires code edits in many files. Hard-coded accessibility labels block
+translated content descriptions.
+
+**Suggested fix:** Move all user-visible strings and content descriptions to
+`res/values/strings.xml` with format arguments and plurals. Add a test or lint
+check to stop new literals in `Text(...)` and `contentDescription`. Keep
+existing English text the same so UI tests still match.
+
+**Verification:** `grep` finds no `Text("` or `contentDescription = "` in
+`app/src/main/java` outside test-only previews. All UI tests still pass.
+
+---
+
+### UI-2: DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them
+
+**Priority:** Low
+**Status:** done
+**Evidence:** `DESIGN.md` lists as a "non-negotiable constraint": "No
+gradients, floating sparkles, or decorative icon tiles." `AiSlopEffects.kt`
+and `PianobarScreen.kt` add gradients, `✨` sparkles, a gradient FAB, and
+slop chrome behind `isAiSlopTheme`. About 8 files branch on `isSlop`.
+
+**Why it matters:** The design document contradicts the code. A reviewer
+cannot tell whether the AI Slop theme is allowed or a leftover.
+
+**Suggested fix:** Reword the constraint to say "except the opt-in `ai-slop`
+parody theme, which is gated by `isAiSlopTheme` and never the default", or
+list the allowed `isSlop` files. Do not remove the theme; DESIGN.md already
+describes it elsewhere.
+
+**Result:** DESIGN.md constraint now names the `ai-slop` theme as the explicit, gated exception.
+
+**Verification:** Read DESIGN.md top section. The exception is explicit.
+
+---
+
+### UI-3: Formatting and indentation drift in large composables
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `PianobarScreen.kt` has the closing `Scaffold`/`Box` braces at
+the wrong indent level inside `PianobarScreen`, and the inner `Scaffold` body
+is not indented. `SettingsSheet.kt` has the "Pianobar CLI Shortcuts Reference"
+`Surface` block indented differently from the rest of the column. Several
+files mix 2-space and 4-space indentation.
+
+**Why it matters:** It looks sloppy and makes brace errors harder to see.
+
+**Suggested fix:** Add `.editorconfig` (see REPO-1) and run a formatter
+(ktfmt or ktlint) over the tree in one formatting-only commit.
+
+**Verification:** Formatter check passes in CI or locally. No logic changes in
+the diff.
+
+---
+
+### UI-4: Inconsistent default bitrate strings
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `Track.audioBitrate` defaults to `"AAC 192 kbps"`.
+`PianobarPlaybackService` and `PianobarWidgetProvider` default to `"AAC 192k"`.
+`PianobarApiClient` starts with `"128 kbps"` and builds
+`"$encoding $bitrate kbps"` (for example `aacplus 128 kbps`). README says
+"AAC 192 kbps / 64 kbps".
+
+**Why it matters:** The same state shows three different strings for the same
+thing. A user reading "128 kbps" on one screen and "192 kbps" on another gets
+misleading info.
+
+**Suggested fix:** Pick one format and one default (the real requested
+quality). Build the display string in one helper, and use it in the card,
+terminal, notification, and widget.
+
+**Verification:** A test checks the default track, notification subtext, and
+widget subtext match.
+
+---
+
+## Build and CI
+
+### BUILD-1: Unused dependencies and unused Compose preview dependency
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `app/build.gradle.kts` declares
+`androidx.lifecycle.runtime.compose`, `androidx.lifecycle.runtime.ktx`,
+`androidx.lifecycle.viewmodel.compose`, and
+`androidx.compose.ui.tooling.preview`. No Kotlin file imports any of them.
+There is no `@Preview` composable in the repo. `debugImplementation(ui-tooling)`
+is the only related dependency and has no preview to render. `androidx.appcompat`
+exists only for `MainActivity : AppCompatActivity` and the `Theme.AppCompat`
+parent.
+
+**Why it matters:** Extra dependencies widen the dependency graph and make the
+build slower. The README's MVVM claim keeps the lifecycle libraries looking
+needed.
+
+**Suggested fix:** After confirming with AI Studio builds, remove the unused
+lifecycle and tooling-preview entries (or add real previews). Consider moving
+`MainActivity` to `ComponentActivity` with a Material3 theme so `appcompat`
+can go too. Do not remove the `secrets`/`google-services` plugins without
+checking the AI Studio pipeline (see AGENTS.md).
+
+**Verification:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes
+and lint reports no unused dependency warnings.
+
+---
+
+### BUILD-2: Version pins in three places, `foojay` plugin version inline
+
+**Priority:** Low
+**Status:** wontfix
+**Evidence:** The AI Studio pins live in `gradle/wrapper/gradle-wrapper.properties`,
+`gradle/libs.versions.toml`, `scripts/verify-ai-studio-pins.sh`, and
+`renovate.json`. That is documented in TRUST_AUDIT.md and works, but the
+foojay resolver version in `settings.gradle.kts` (`version "1.0.0"`) is not in
+the version catalog.
+
+**Why it matters:** Minor. It is the one plugin version outside the catalog.
+
+**Suggested fix:** Move `org.gradle.toolchains.foojay-resolver-convention` to
+`libs.versions.toml` as a plugin alias. Leave the existing AI Studio pin
+structure alone.
+
+**Result:** Gradle does not expose the version catalog to the `plugins` block in `settings.gradle.kts` (`Unresolved reference libs`). The foojay version stays inline; the AI Studio pin structure stays unchanged.
+
+**Verification:** Lint `UseTomlInstead` warning for that line is gone.
+
+---
+
+### CI-1: Actions are pinned to mutable tags, not commit SHAs
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** `.github/workflows/android-ci.yml` references
+`actions/checkout@v7.0.1`, `actions/setup-java@v6.3.0`,
+`android-actions/setup-android@v4.0.4`, `gradle/actions/setup-gradle@v6.5.0`,
+`actions/upload-artifact@v7.0.2`, and `actions/download-artifact@v8.0.2`. Tags
+can be moved by maintainers or by an attacker who takes over a repository.
+
+**Why it matters:** A moved tag runs different code on the next build. Commit
+SHA pins make the workflow reproducible.
+
+**Suggested fix:** Pin every `uses:` to a full commit SHA with a version
+comment, and enable Renovate `pinDigests` for `github-actions`.
+
+**Verification:** Every `uses:` line has a 40-character SHA. Renovate still
+raises update PRs.
+
+---
+
+### CI-2: `trust-audit` inlines Exodus logic that already exists in a script
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `scripts/exodus-audit.sh` runs Exodus locally or in Docker and
+parses several JSON shapes (`trackers`, `reports`, `apks`, list). The
+`trust-audit` job runs `docker run ... exodusprivacy/exodus-standalone` and a
+one-line `python3 -c` parser that handles only `d.get('trackers')`. The script
+is not called by CI. The Docker image is not pinned by tag or digest.
+
+**Why it matters:** Two parsers can disagree. A local run can pass while CI
+fails, or the reverse. The script is dead weight if CI never uses it.
+
+**Suggested fix:** Make the job call `scripts/exodus-audit.sh "$APK" exodus-report.json`
+(with Docker available, as it is on ubuntu-latest), or delete the duplicate
+logic from one side. Pin the image tag or digest.
+
+**Verification:** CI runs the script and uploads the same report. A local run
+behaves the same.
+
+---
+
+### CI-3: CI repeats keystore and `chmod` steps in three jobs, has no job timeouts
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `test`, `build`, and `lint` each have the same `Set up JDK`,
+`Set up Android SDK`, `Set up Gradle`, and `Generate debug signing keystore`
+steps (with the same `keytool` arguments), and each test/build/lint step
+repeats `chmod +x ./gradlew`. No job sets `timeout-minutes`, so a hung Gradle
+daemon can hold a runner for the default 6 hours.
+
+**Why it matters:** Changing the JDK, SDK packages, or debug key means editing
+three copies. A stuck job costs CI minutes.
+
+**Suggested fix:** Add a composite action (`.github/actions/android-setup`) for
+JDK + SDK + Gradle + debug keystore, or a small script. `chmod +x gradlew` can
+be committed once (the file already has the exec bit locally; check git mode).
+Add `timeout-minutes: 30` (or similar) to each job.
+
+**Verification:** Workflow diff removes the duplicated blocks. A dry read shows
+each job calls the shared action.
+
+---
+
+### CI-4: No coverage gate, no on-device test job
+
+**Priority:** Low
+**Status:** open
+**Evidence:** Debug builds set `enableUnitTestCoverage = true`, and CI uploads
+the coverage report artifact, but nothing checks a minimum. `androidTest` has
+no tests (also listed in README "Known Gaps"). The workflow has no emulator or
+instrumented test job.
+
+**Why it matters:** Coverage can drop silently. Robolectric covers most logic,
+but the service, widget, and car flows depend on the real system.
+
+**Suggested fix:** Add a small coverage threshold (for example 70% lines on
+changed classes, or a project floor) after measuring the current number. Add a
+manual or PR job with a Gradle-managed emulator once a small instrumented test
+exists (README Known Gaps).
+
+**Verification:** CI fails when coverage drops below the floor. The
+instrumented test job runs at least one test.
+
+---
+
+## Tests
+
+### TEST-1: Two test files are named `*CoverageTest` and test many screens at once
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `ComponentsCoverageTest.kt` (505 lines, 10 tests) and
+`NowPlayingCardCoverageTest.kt` (215 lines) cover login, history, settings,
+station sheet, and the card. The names describe line coverage, not behaviour.
+No test references `PandoraBlowfishCrypto` at all, so the protocol crypto has no direct test.
+
+**Why it matters:** Failure messages point at an umbrella file. New tests have
+no obvious home. The name suggests tests were written per line, which invites
+weak assertions.
+
+**Suggested fix:** Split by feature and name by behaviour (for example
+`LoginDialogTest`, `SettingsSheetTest`, `StationSelectionSheetTest`,
+`HistorySheetTest`). Add `PandoraBlowfishCryptoTest` with fixed vectors from
+libpiano so encryption, decryption, and sync time are checked directly.
+
+**Verification:** Each test class focuses on one composable or class. Test
+count does not shrink.
+
+---
+
+### TEST-2: Tests share the global singleton and static widget state
+
+**Priority:** Medium
+**Status:** open
+**Evidence:** UI and player tests call `PianobarPlayerManager.getInstance()`
+and mutate it through `setStateForTesting` / `enqueueTracksForTesting`. Widget
+tests use the companion cache and `clearArtworkCacheForTesting()`. The
+singleton has no reset method. Test classes rely on `@After` or manual resets
+of theme, account, and widget cache. Robolectric tests pin `@Config(sdk = [34])`
+while the app targets 37.
+
+**Why it matters:** Test order can change results, and a missed cleanup leaks
+into the next test. Tests passing alone does not prove they pass in a suite.
+
+**Suggested fix:** Give tests a fresh `PianobarPlayerManager` via
+`createForTesting` instead of the singleton where possible. Make widget state
+an instance object that tests create and drop. Keep a single `@After` reset
+helper for the parts that must stay global.
+
+**Verification:** Run tests in reverse order or one class at a time with the
+same result.
+
+---
+
+## Repository hygiene
+
+### REPO-1: No LICENSE, no `.editorconfig`, no formatter or static-analysis config
+
+**Priority:** Medium
+**Status:** in progress
+**Evidence:** The repository root has `README.md`, `TRUST_AUDIT.md`,
+`KEYSTORE.md`, `DESIGN.md`, `AGENTS.md`, and no `LICENSE`, `.editorconfig`,
+`detekt` config, or `ktlint` config. README mentions the MIT/X11 license of
+the original pianobar, but this repo has no license file of its own.
+
+**Why it matters:** Without a LICENSE, the default is "all rights reserved",
+even though the README points at Releases. Forking and reuse terms are
+unclear. Without a formatter, style drifts (UI-3).
+
+**Suggested fix:** Add a `LICENSE` file (choose one, for example MIT, and keep
+the pianobar attribution in README). Add `.editorconfig` for Kotlin and XML.
+Add ktlint or kfmt via the Gradle plugin and run it in CI (format check).
+
+**Result:** `.editorconfig` added (4-space Kotlin/XML, 2-space Gradle/YAML/TOML). `LICENSE` still needs a license choice from the owner; formatter plugin is not added yet.
+
+**Verification:** GitHub shows the license in the repo header. Formatter check
+passes locally and in CI.
+
+---
+
+## Docs
+
+### DOC-1: README "Building from Source" skips prerequisites and uses `gradle`
+
+**Priority:** Low
+**Status:** done
+**Evidence:** The README block says `gradle :app:testDebugUnitTest`,
+`:app:assembleDebug`, and `:app:assembleRelease`. The wrapper is
+`./gradlew`. It does not list JDK 17, Android SDK 37, or the `pin-guard`
+script. It also says "Android 7.0 (API 24)" and targets API 37, which matches
+`app/build.gradle.kts`.
+
+**Why it matters:** A new contributor without Gradle on the PATH cannot copy
+the command. CI uses JDK 17 and specific SDK packages; the README should say
+so.
+
+**Suggested fix:** Use `./gradlew` in the README and add one line: JDK 17,
+Android SDK platform 37 and build-tools 37.0.0. Mention
+`scripts/verify-ai-studio-pins.sh`.
+
+**Result:** README now lists JDK 17, Android SDK platform 37 and build-tools 37.0.0, uses `./gradlew`, and mentions `scripts/verify-ai-studio-pins.sh`.
+
+**Verification:** Follow the README from a clean clone.
+
+---
+
+### DOC-2: TRUST_AUDIT "Remaining lint" section does not match the current tree
+
+**Priority:** Low
+**Status:** done
+**Evidence:** TRUST_AUDIT.md says "From `lint-results-release` (0 errors, 9
+warnings). The KTX conversions, the `robolectricSdks` version-catalog move,
+and the widget spacer cleanup are done; the remaining lint output is advisory
+version checks only." That summary does not list the 9 warnings or the date of
+the run. The local `lint-report/lint-results-release.txt` (ignored, from Nov 23)
+is stale: it records `targetSdk = 36`, Gradle 9.8.2, and old dependency
+versions, and it lists KTX and unused-resource warnings that do not match the
+current source (for example the current `PianobarPreferences` and `MainActivity`
+already use the KTX `edit` and `toDrawable` helpers). I did not run lint for
+this review.
+
+**Why it matters:** The audit doc is the project's claim of cleanliness, but a
+reader cannot tell which warnings remain or when they were last checked. The
+stale local report adds noise and contradicts the doc.
+
+**Suggested fix:** Re-run `./gradlew :app:lintRelease` on the current tree,
+paste the actual summary (and date) into TRUST_AUDIT, and either fix or
+suppress each remaining warning with a justification. Delete the local
+`lint-report/` directory (it is ignored and not part of the repo).
+
+**Result:** Ran `./gradlew :app:lintRelease` on 2026-12-27: 0 errors, 7 warnings (all version advisories). TRUST_AUDIT updated with the real list and date. Fixed or narrowed-suppressed the 9 non-version warnings. Deleted the stale local `lint-report/` directory.
+
+**Verification:** The numbers and warning list in TRUST_AUDIT match a fresh
+lint run.
+
+---
+
+### DOC-3: `metadata.json` and `.env.example` advertise Gemini, which the app never uses
+
+**Priority:** Low
+**Status:** open
+**Evidence:** `metadata.json` lists
+`"majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]`.
+`.env.example` is the AI Studio Gemini key template. No source file calls
+Gemini. The build applies the `secrets` and `google-services` plugins, and
+`app/build.gradle.kts` ignores `GEMINI_API_KEY` in the secrets plugin.
+
+**Why it matters:** The metadata claims a capability the app does not have.
+Reviewers and AI Studio may enable or expect Gemini behaviour that is not
+there. AGENTS.md says not to remove the plugins blindly, and this item does not
+ask for that. It asks to make the claim accurate.
+
+**Suggested fix:** Confirm with AI Studio whether `metadata.json` can drop the
+Gemini capability and whether `.env.example` is still needed. If yes, remove
+both, or add a comment in README that explains why they are present. Leave the
+plugins alone unless the AI Studio pipeline confirms they are optional.
+
+**Verification:** `metadata.json` matches the app's real capabilities, or the
+README explains the exception.
+
+---
+
+## Already good: keep doing this
+
+- Small, focused docs: `TRUST_AUDIT.md` and `KEYSTORE.md` are clear and specific.
+- CI trust checks: permission/exported-component allowlist, tracker scan, pin
+  guard, and an artifact-based release job that reuses green CI.
+- Security basics: `allowBackup=false`, no cleartext, exported-component
+  allowlist, the AI Studio debug key handled in CI only.
+- Color contrast test in `PianobarThemesTest` and full Robolectric UI tests.
+- Real protocol code (Blowfish partner handshake, sync time offset) with
+  WireMock tests, and no mock audio.
+- No `TODO`/`FIXME` markers in the tree. No tracked keystores or secrets.
+
+---
+
+## Not verified in this review
+
+- I did not run the app on a device, emulator, Android Auto head unit, or
+  Chromecast target.
+- I did not run the full test suite or lint for this review, so the test and
+  lint claims above come from reading the files and one old local lint report.
+- I did not run a backup/restore or Keystore failure scenario.
+- I did not check TalkBack output or font scaling for accessibility.
+- I did not inspect the upstream pandora protocol behaviour or live API.

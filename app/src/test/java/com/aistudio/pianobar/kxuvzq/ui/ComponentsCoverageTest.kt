@@ -132,7 +132,7 @@ class ComponentsCoverageTest {
             error.value = null
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Connecting to Tuner...").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Connecting to Tuner…").assertIsDisplayed()
         composeTestRule.onNodeWithTag("login_submit_button").assertIsNotEnabled()
     }
 

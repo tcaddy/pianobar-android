@@ -80,19 +80,24 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 
 ## Building from Source
 
+Prerequisites: JDK 17, Android SDK platform 37, and build-tools 37.0.0. You do not need Gradle on your PATH; the wrapper downloads Gradle 9.3.1.
+
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/pianobar-android.git
+git clone https://github.com/tcaddy/pianobar-android.git
 cd pianobar-android
 
+# Check the AI Studio toolchain pins
+scripts/verify-ai-studio-pins.sh
+
 # Run unit tests
-gradle :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 
 # Assemble release APK
-gradle :app:assembleRelease
+./gradlew :app:assembleRelease
 ```
 
 ---
