@@ -8,7 +8,7 @@ This document explains the controls and CI checks used to keep **Pianobar for An
 - **Minimal permissions**: only permissions required for Pandora streaming, media playback, and notifications.
 - **Minimal attack surface**: only expected Android components are exported; release builds are not debuggable.
 - **Low overhead**: small dependency set, no background telemetry, R8 minification/resource shrinking for release builds.
-- **Transparent AI Studio packaging**: the project includes only the minimal Google build integration required for Google AI Studio export/signing workflows. It does **not** include Firebase/Analytics/Ads SDKs.
+- **Manual install from GitHub Releases**: APKs are built and published by GitHub Actions and installed manually. AI Studio publish is abandoned as of 2026-12-27 because AI Studio now requires a developer account to publish. The project does **not** include Firebase/Analytics/Ads SDKs.
 
 ## Current baseline (review when changed)
 
@@ -174,12 +174,18 @@ scripts/exodus-audit.sh app/build/outputs/apk/release/app-release.apk exodus-rep
 
 ## Toolchain pins (AI Studio publish container)
 
+**Legacy as of 2026-12-27.** AI Studio publish is abandoned because AI Studio
+now requires a developer account to publish. APKs are published on GitHub
+Releases and installed manually. These pins and the `pin-guard` job exist only
+for the old AI Studio publish container, so they can be removed or relaxed in a
+later change. Keep this section as a record until then.
+
 The build container, not the newest available release, decides what this
 project may build with. It runs a pre-installed Gradle 9.3.1 (with JDK 21) and
 ignores `gradle-wrapper.properties`, and it has `android-36`, `android-36.1`,
 and `android-37.0` (with `build-tools 37.0.0`) installed. AGP 9.1.1 supports
-`compileSdk 37`, while AGP 9.2+ requires Gradle 9.4+. Confirm with a real
-Publish run if Publish uses a separate runner image.
+`compileSdk 37`, while AGP 9.2+ requires Gradle 9.4+. This record comes from
+the old publish flow, which is no longer used.
 
 | Pinned | Value | Why |
 |---|---|---|
@@ -190,14 +196,16 @@ Publish run if Publish uses a separate runner image.
 
 `scripts/verify-ai-studio-pins.sh` asserts the first three, and the `pin-guard`
 CI job runs it on every pull request. CI honors the wrapper and installs
-whatever SDK packages the workflow lists, so without that job a passing run
-proves nothing about Publish.
+whatever SDK packages the workflow lists. The guard was needed because a
+passing run proved nothing about the old Publish container.
 
 **Upgrading is a coordinated change, never a version bump.** Move `EXPECTED_*`
 in the script, the pin rules in `renovate.json`, and the SDK packages in
 `.github/workflows/android-ci.yml` together, and only once the container itself
 has moved; then confirm with a real Publish. CI green is not evidence that
-Publish works.
+Publish works. Since AI Studio publish is abandoned, a later change can remove
+the pin guard and the Gradle/AGP pins and let Renovate update the toolchain
+with a normal CI run.
 
 ## Remaining lint / audit TODOs
 
@@ -212,11 +220,12 @@ narrow `tools:ignore`/`@SuppressLint` annotation with a reason in the code.
 
 Check each one before bumping. The toolchain and OkHttp lines are **deliberately
 withheld** — see
-[Toolchain pins](#toolchain-pins-ai-studio-publish-container) for the authority
-and the upgrade procedure. They are pinned in `renovate.json` with the observed
-failure recorded. Do not bump them individually to quiet lint.
+[Toolchain pins](#toolchain-pins-ai-studio-publish-container). The toolchain
+pins are legacy since AI Studio publish was abandoned and can be relaxed later;
+OkHttp stays on 4.x. They are pinned in `renovate.json` with the failure
+recorded. Do not bump them individually to quiet lint.
 
-- **Gradle / AGP**: Gradle 9.9.4 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves.
+- **Gradle / AGP**: Gradle 9.9.4 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves. The container constraint is legacy (2026-12-27); a later change can drop the pins and let Renovate update them.
 - **OkHttp 4.12.1 → 5.5.1**: a major migration in its own right; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x. Pinned to 4.x.
 - **Compose BOM 2026.12.00, activity-compose 1.13.1, core-ktx 1.20.0, WireMock 3.13.3**: normal Renovate updates, not pinned; bump when the Renovate PR is ready.
 - **Robolectric 4.18.1**: not listed by lint, but held on offline `@Config(sdk = [34])` tests, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
