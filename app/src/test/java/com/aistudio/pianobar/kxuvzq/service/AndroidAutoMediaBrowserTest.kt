@@ -127,9 +127,8 @@ class AndroidAutoMediaBrowserTest {
     @Test
     fun mediaBrowser_exposesRootAndStationsWithActiveSessionToken() {
         playerManager.setStateForTesting { it.copy(isUserLoggedIn = true) }
-        playerManager.createCustomStation("Road Trip", "seed", "Rock")
-        val station = playerManager.stations.value.first()
-        assertNotNull(station)
+        val station = Station(id = "st-road", name = "Road Trip", description = "", genre = "Rock")
+        playerManager.setStationsForTesting(listOf(station))
 
         val service = startService()
         assertNotNull("MediaBrowserService must publish its session token", service.sessionToken)
@@ -206,8 +205,8 @@ class AndroidAutoMediaBrowserTest {
 
     @Test
     fun mediaBrowser_playFromSearchSelectsMatchingStation() {
-        playerManager.createCustomStation("Road Trip", "seed", "Rock")
-        val station = playerManager.stations.value.first()
+        val station = Station(id = "st-road", name = "Road Trip", description = "", genre = "Rock")
+        playerManager.setStationsForTesting(listOf(station))
         val other = Station(id = "other", name = "Other", description = "", genre = "Jazz")
         playerManager.setStateForTesting { it.copy(currentStation = other) }
 
@@ -220,8 +219,8 @@ class AndroidAutoMediaBrowserTest {
 
     @Test
     fun mediaBrowser_playFromMediaIdSelectsRequestedStation() {
-        playerManager.createCustomStation("Road Trip", "seed", "Rock")
-        val station = playerManager.stations.value.first()
+        val station = Station(id = "st-road", name = "Road Trip", description = "", genre = "Rock")
+        playerManager.setStationsForTesting(listOf(station))
         val other = Station(id = "other", name = "Other", description = "", genre = "Jazz")
         playerManager.setStateForTesting { it.copy(currentStation = other) }
 

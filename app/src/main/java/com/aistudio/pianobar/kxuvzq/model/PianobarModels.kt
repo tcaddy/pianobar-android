@@ -55,6 +55,7 @@ data class Station(
     val description: String,
     val genre: String,
     val isQuickMix: Boolean = false,
+    val isInQuickMix: Boolean = false,
     val isCustom: Boolean = false,
     val defaultTracks: List<Track> = emptyList()
 )

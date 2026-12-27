@@ -488,9 +488,9 @@ fun PianobarScreen(
                 ensureServiceStarted()
                 playerManager.selectStation(station, autoPlay = true)
             },
-            onCreateStation = { name, seed, genre ->
+            onCreateStation = { name, seed ->
                 ensureServiceStarted()
-                playerManager.createCustomStation(name, seed, genre)
+                playerManager.createCustomStation(name, seed)
             },
             onDeleteStation = { id ->
                 playerManager.deleteStation(id)

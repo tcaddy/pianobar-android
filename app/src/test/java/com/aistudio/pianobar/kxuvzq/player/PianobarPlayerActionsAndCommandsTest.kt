@@ -151,17 +151,18 @@ class PianobarPlayerActionsAndCommandsTest {
             }.toString()
         },
         stationsHandler: () -> JSONArray = { JSONArray() },
+        rpcHandler: (method: String, requestBody: String) -> String? = { _, _ -> null },
         playlistHandler: (attempt: Int) -> List<Track> = { emptyList() }
     ): String {
         val playlistAttempt = AtomicInteger(0)
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         httpServer.createContext("/services/json/") { exchange ->
             val query = exchange.requestURI.rawQuery ?: ""
-            exchange.requestBody.bufferedReader().readText()
+            val requestBody = exchange.requestBody.bufferedReader().readText()
             val method = Regex("(?:^|&)method=([^&]+)").find(query)?.groupValues?.get(1) ?: ""
             recordedMethods.add(method)
 
-            val response = when (method) {
+            val response = rpcHandler(method, requestBody) ?: when (method) {
                 "auth.partnerLogin" -> JSONObject().apply {
                     put("stat", "ok")
                     put("result", JSONObject().apply {
@@ -644,6 +645,125 @@ class PianobarPlayerActionsAndCommandsTest {
         assertFalse(manager.state.value.isSubscriber)
         assertFalse(manager.state.value.isHighQualityAudio)
         manager.stopPlayback()
+        server?.stop(0)
+    }
+
+    @Test
+    fun stationActions_callPandoraAndRefetchStationList() = runTest {
+        val recordedMethods = CopyOnWriteArrayList<String>()
+        val serverStations = mutableListOf(
+            JSONObject().apply {
+                put("stationToken", "qm-tok")
+                put("stationId", "qm-tok")
+                put("stationName", "QuickMix")
+                put("isQuickMix", true)
+                put("quickMixStationIds", JSONArray().put("a-tok"))
+            },
+            JSONObject().apply {
+                put("stationToken", "a-tok")
+                put("stationId", "a-tok")
+                put("stationName", "Alpha Radio")
+            }
+        )
+        val endpoint = startMockPandoraServer(
+            recordedMethods = recordedMethods,
+            stationsHandler = { JSONArray(serverStations.map { JSONObject(it.toString()) }) },
+            playlistHandler = { listOf(sampleTrack("st-track-1")) },
+            rpcHandler = { method, _ ->
+                when (method) {
+                    "music.search" -> JSONObject().apply {
+                        put("stat", "ok")
+                        put("result", JSONObject().apply {
+                            put("artists", JSONArray().put(JSONObject().apply {
+                                put("artistName", "Miles Davis")
+                                put("musicToken", "R123")
+                            }))
+                        })
+                    }.toString()
+                    "station.createStation" -> {
+                        serverStations.add(JSONObject().apply {
+                            put("stationToken", "new-tok")
+                            put("stationId", "new-tok")
+                            put("stationName", "Miles Davis Radio")
+                        })
+                        JSONObject().apply {
+                            put("stat", "ok")
+                            put("result", JSONObject().apply {
+                                put("stationToken", "new-tok")
+                                put("stationId", "new-tok")
+                                put("stationName", "Miles Davis Radio")
+                            })
+                        }.toString()
+                    }
+                    "station.renameStation" -> {
+                        val index = serverStations.indexOfFirst { it.optString("stationToken") == "new-tok" }
+                        if (index >= 0) {
+                            serverStations[index] = JSONObject(serverStations[index].toString()).put("stationName", "Road Trip")
+                        }
+                        """{"stat":"ok","result":{}}"""
+                    }
+                    "user.setQuickMix" -> {
+                        val quickMix = serverStations.first { it.optBoolean("isQuickMix") }
+                        quickMix.put("quickMixStationIds", JSONArray().put("a-tok").put("new-tok"))
+                        """{"stat":"ok","result":{}}"""
+                    }
+                    "station.deleteStation" -> {
+                        serverStations.removeAll { it.optString("stationToken") == "new-tok" }
+                        """{"stat":"ok","result":{}}"""
+                    }
+                    else -> null
+                }
+            }
+        )
+        val manager = createManager(this, apiClient = PandoraApiClient(endpoint))
+        manager.saveAndLoginAccount("listener@example.com", "secret", highQuality = true)
+        awaitCondition {
+            manager.stations.value.size == 2 && manager.state.value.currentTrack?.id == "st-track-1"
+        }
+        assertTrue(manager.state.value.isUserLoggedIn)
+        assertEquals("a-tok", manager.state.value.currentStation?.id)
+        assertTrue(manager.stations.value.first { it.id == "a-tok" }.isInQuickMix)
+
+        manager.createCustomStation("Road Trip", "Miles Davis")
+        awaitCondition {
+            recordedMethods.contains("station.renameStation") &&
+                manager.stations.value.any { it.id == "new-tok" && it.name == "Road Trip" }
+        }
+        assertTrue(recordedMethods.contains("music.search"))
+        assertTrue(recordedMethods.contains("station.createStation"))
+        assertTrue(recordedMethods.contains("station.renameStation"))
+        assertEquals("new-tok", manager.state.value.currentStation?.id)
+
+        manager.toggleStationQuickMix("new-tok")
+        awaitCondition {
+            recordedMethods.contains("user.setQuickMix") &&
+                manager.stations.value.any { it.id == "new-tok" && it.isInQuickMix }
+        }
+
+        manager.deleteStation("new-tok")
+        awaitCondition {
+            recordedMethods.contains("station.deleteStation") &&
+                manager.stations.value.none { it.id == "new-tok" }
+        }
+        assertEquals("a-tok", manager.state.value.currentStation?.id)
+        manager.stopPlayback()
+        manager.logoutAccount()
+        server?.stop(0)
+    }
+
+    @Test
+    fun saveAndLoginAccount_emptyStationListDoesNotCreateLocalStation() = runTest {
+        val recordedMethods = CopyOnWriteArrayList<String>()
+        val endpoint = startMockPandoraServer(recordedMethods = recordedMethods)
+        val manager = createManager(this, apiClient = PandoraApiClient(endpoint))
+        manager.saveAndLoginAccount("empty@example.com", "secret", highQuality = true)
+        awaitCondition {
+            manager.state.value.logs.any { it.message.contains("No stations found") }
+        }
+        assertTrue(manager.state.value.isUserLoggedIn)
+        assertTrue(manager.stations.value.isEmpty())
+        assertFalse(recordedMethods.contains("station.createStation"))
+        manager.logoutAccount()
         server?.stop(0)
     }
 }

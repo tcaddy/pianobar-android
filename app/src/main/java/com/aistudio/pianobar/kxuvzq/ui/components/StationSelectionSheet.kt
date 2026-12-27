@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,7 +80,7 @@ fun StationSelectionSheet(
     isPlaying: Boolean,
     onDismiss: () -> Unit,
     onSelectStation: (Station) -> Unit,
-    onCreateStation: (name: String, seed: String, genre: String) -> Unit,
+    onCreateStation: (name: String, seed: String) -> Unit,
     onDeleteStation: (String) -> Unit,
     onToggleQuickMix: (String) -> Unit
 ) {
@@ -87,7 +89,6 @@ fun StationSelectionSheet(
     var importText by remember { mutableStateOf("") }
     var newStationName by remember { mutableStateOf("") }
     var newStationSeed by remember { mutableStateOf("") }
-    var newStationGenre by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
 
     // Alphabetize stations (case-insensitive) and filter by searchQuery
@@ -224,7 +225,7 @@ fun StationSelectionSheet(
                                 val seeds = importText.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }
                                 seeds.forEach { seed ->
                                     val stationName = if (seed.endsWith("Radio", ignoreCase = true)) seed else "$seed Radio"
-                                    onCreateStation(stationName, seed, "Custom")
+                                    onCreateStation(stationName, seed)
                                 }
                                 importText = ""
                                 showImportDialog = false
@@ -294,32 +295,17 @@ fun StationSelectionSheet(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        OutlinedTextField(
-                            value = newStationGenre,
-                            onValueChange = { newStationGenre = it },
-                            label = { Text("Genre Tag (Optional)") },
-                            placeholder = { Text("Jazz / Classical / Ambient") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PianoCyan,
-                                unfocusedBorderColor = PianoSurfaceBorder
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         Button(
                             onClick = {
                                 if (newStationSeed.isNotBlank()) {
                                     onCreateStation(
                                         newStationName.ifBlank { "${newStationSeed.trim()} Radio" },
-                                        newStationSeed.trim(),
-                                        newStationGenre.trim()
+                                        newStationSeed.trim()
                                     )
                                     newStationName = ""
                                     newStationSeed = ""
-                                    newStationGenre = ""
                                     showCreateForm = false
                                 }
                             },
@@ -497,6 +483,22 @@ fun StationSelectionSheet(
                                     maxHeight = 20.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
+                            }
+
+                            if (!station.isQuickMix) {
+                                Switch(
+                                    checked = station.isInQuickMix,
+                                    onCheckedChange = { onToggleQuickMix(station.id) },
+                                    modifier = Modifier
+                                        .testTag("station_quickmix_${station.id}")
+                                        .semantics {
+                                            contentDescription = "Include \"${station.name}\" in QuickMix"
+                                        },
+                                    colors = SwitchDefaults.colors(
+                                        checkedTrackColor = PianoPurple,
+                                        checkedThumbColor = PianoOnAccentAlt
+                                    )
+                                )
                             }
 
                             if (station.isCustom) {

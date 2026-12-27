@@ -1352,11 +1352,43 @@ class PianobarPlayerManager internal constructor(
         notifyState()
     }
 
-    fun createCustomStation(name: String, seed: String, genre: String) {
-        val newStation = StationRepository.createCustomStation(name, seed, genre)
-        _stations.update { it + newStation }
-        addLog("[c]", "Station created: \"${newStation.name}\" seeded from \"$seed\"", LogType.COMMAND)
-        selectStation(newStation, autoPlay = true)
+    private fun sortStations(stations: List<Station>): List<Station> =
+        stations.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+    fun createCustomStation(name: String, seed: String) {
+        if (!_state.value.isUserLoggedIn) {
+            addLog("[!]", "Sign in to create Pandora stations.", LogType.WARNING)
+            return
+        }
+        scope.launch {
+            val musicToken = pandoraApiClient.searchMusicToken(seed)
+            if (musicToken == null) {
+                addLog("[!]", "No Pandora match found for \"$seed\".", LogType.WARNING)
+                return@launch
+            }
+            val created = pandoraApiClient.createStation(musicToken)
+            if (created == null) {
+                addLog("[!]", "Could not create Pandora station for \"$seed\".", LogType.WARNING)
+                return@launch
+            }
+            val desiredName = name.trim()
+            val shouldRename = desiredName.isNotBlank() && desiredName != created.name
+            val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName)
+            if (shouldRename && !renamed) {
+                addLog("[!]", "Station created, but Pandora rejected the name \"$desiredName\".", LogType.WARNING)
+            }
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val fallbackStation = created.copy(name = if (renamed) desiredName else created.name)
+            _stations.value = if (refreshed.isNotEmpty()) {
+                refreshed
+            } else {
+                sortStations(_stations.value.filter { it.id != created.id } + fallbackStation)
+            }
+            val station = _stations.value.firstOrNull { it.id == created.id } ?: fallbackStation
+            addLog("[c]", "Station created: \"${station.name}\" seeded from \"$seed\"", LogType.COMMAND)
+            notifyState()
+            selectStation(station, autoPlay = true)
+        }
     }
 
     fun deleteStation(stationId: String) {
@@ -1365,20 +1397,81 @@ class PianobarPlayerManager internal constructor(
             addLog("[!]", "Cannot delete default QuickMix station.", LogType.WARNING)
             return
         }
-        _stations.update { list -> list.filter { it.id != stationId } }
-        addLog("[d]", "Deleted station \"${station.name}\"", LogType.COMMAND)
-        if (_state.value.currentStation?.id == stationId) {
-            _stations.value.firstOrNull()?.let { selectStation(it, autoPlay = true) }
+        if (!_state.value.isUserLoggedIn) {
+            addLog("[!]", "Sign in to delete Pandora stations.", LogType.WARNING)
+            return
+        }
+        scope.launch {
+            if (!pandoraApiClient.deleteStation(stationId)) {
+                addLog("[!]", "Pandora rejected the request to delete \"${station.name}\".", LogType.WARNING)
+                return@launch
+            }
+            stationPlaylistQueues.remove(stationId)
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val remaining = if (refreshed.isNotEmpty()) {
+                refreshed
+            } else {
+                sortStations(_stations.value.filter { it.id != stationId })
+            }
+            _stations.value = remaining
+            addLog("[d]", "Deleted station \"${station.name}\"", LogType.COMMAND)
+            if (_state.value.currentStation?.id == stationId) {
+                val next = remaining.firstOrNull { !it.isQuickMix } ?: remaining.firstOrNull()
+                if (next != null) {
+                    selectStation(next, autoPlay = true)
+                } else {
+                    stopPlayback()
+                    _state.update {
+                        it.copy(
+                            currentStation = null,
+                            currentTrack = null,
+                            isPlaying = false,
+                            isBuffering = false
+                        )
+                    }
+                    notifyState()
+                }
+            } else {
+                notifyState()
+            }
         }
     }
 
     fun toggleStationQuickMix(stationId: String) {
-        _stations.update { list ->
-            list.map { st ->
-                if (st.id == stationId) st.copy(isQuickMix = !st.isQuickMix) else st
-            }
+        val station = _stations.value.find { it.id == stationId } ?: return
+        if (station.isQuickMix) {
+            addLog("[!]", "The QuickMix station cannot include itself.", LogType.WARNING)
+            return
         }
-        addLog("[q]", "Toggled QuickMix inclusion for station.", LogType.COMMAND)
+        if (!_state.value.isUserLoggedIn) {
+            addLog("[!]", "Sign in to change QuickMix stations.", LogType.WARNING)
+            return
+        }
+        val currentIncluded = _stations.value
+            .filter { !it.isQuickMix && it.isInQuickMix }
+            .map { it.id }
+        val include = stationId !in currentIncluded
+        val updatedIds = if (include) currentIncluded + stationId else currentIncluded - stationId
+        scope.launch {
+            if (!pandoraApiClient.setQuickMix(updatedIds)) {
+                addLog("[!]", "Pandora rejected the QuickMix update.", LogType.WARNING)
+                return@launch
+            }
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            _stations.value = if (refreshed.isNotEmpty()) {
+                refreshed
+            } else {
+                sortStations(_stations.value.map { st ->
+                    if (st.id == stationId) st.copy(isInQuickMix = include) else st
+                })
+            }
+            addLog(
+                "[q]",
+                if (include) "Added \"${station.name}\" to QuickMix." else "Removed \"${station.name}\" from QuickMix.",
+                LogType.COMMAND
+            )
+            notifyState()
+        }
     }
 
     fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean) {
@@ -1446,9 +1539,7 @@ class PianobarPlayerManager internal constructor(
                     }
 
                     if (authResult.stations.isNotEmpty()) {
-                        val sortedStations = authResult.stations.sortedWith(
-                            compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-                        )
+                        val sortedStations = sortStations(authResult.stations)
                         _stations.value = sortedStations
                         addLog("[#]", "Loaded ${sortedStations.size} personalized Pandora stations into tuner (alphabetized).", LogType.INFO)
 
@@ -1462,9 +1553,7 @@ class PianobarPlayerManager internal constructor(
                         addLog("[i]", "Resuming station: \"${initial.name}\"", LogType.INFO)
                         selectStation(initial, autoPlay = true)
                     } else {
-                        addLog("[i]", "No custom stations found on account. Created Pandora Personal station.", LogType.INFO)
-                        val personalName = "${trimmedUser.substringBefore("@").replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }}'s Radio"
-                        createCustomStation(personalName, trimmedUser.substringBefore("@"), "Pandora Personal")
+                        addLog("[i]", "No stations found on this Pandora account. Create a station to start.", LogType.INFO)
                     }
                     _state.update { it.copy(isBuffering = false) }
                 }
@@ -1856,6 +1945,10 @@ class PianobarPlayerManager internal constructor(
 
     internal fun setStateForTesting(transform: (PlayerState) -> PlayerState) {
         _state.update(transform)
+    }
+
+    internal fun setStationsForTesting(stations: List<Station>) {
+        _stations.value = stations
     }
 
     internal fun enqueueTracksForTesting(stationId: String, tracks: List<Track>) {
