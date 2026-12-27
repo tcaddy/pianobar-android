@@ -97,6 +97,12 @@ gradle :app:assembleRelease
 
 ---
 
+## Known Gaps
+
+- **No on-device tests for the service, widget or car flow.** `app/src/androidTest/` has no tests yet. The Android Auto test and service tests run on the JVM with Robolectric. The media notification, widget rendering and car browsing depend on the Android system and can break on a real device. JVM tests do not catch that. Planned fix: add a small instrumented test for service start, station browse, and one widget update. Keep it small so CI stays reliable. Check it on an emulator or device.
+
+---
+
 ## Publishing a Release
 
 Get the version number from `app/build.gradle.kts`, in `defaultConfig`:

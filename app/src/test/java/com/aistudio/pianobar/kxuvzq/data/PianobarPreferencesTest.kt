@@ -71,6 +71,36 @@ class PianobarPreferencesTest {
     }
 
     @Test
+    fun themeId_isPersistedAcrossPreferenceInstances() {
+        assertEquals("midnight", prefs.themeId)
+
+        prefs.themeId = "amber-crt"
+        assertEquals("amber-crt", PianobarPreferences(context).themeId)
+
+        prefs.themeId = "midnight"
+    }
+
+    @Test
+    fun saveAndClearAccount_preservesThemeIdWhileClearingCredentials() {
+        prefs.themeId = "solarized"
+        prefs.saveAccount("listener@example.com", "top-secret", highQuality = false, backgroundStreaming = true)
+
+        val loaded = PianobarPreferences(context)
+        assertEquals("listener@example.com", loaded.username)
+        assertTrue(loaded.isLoggedIn)
+        assertEquals("solarized", loaded.themeId)
+
+        loaded.clearAccount()
+        val afterClear = PianobarPreferences(context)
+        assertEquals("", afterClear.username)
+        assertEquals("", afterClear.password)
+        assertEquals(false, afterClear.isLoggedIn)
+        assertEquals("solarized", afterClear.themeId)
+
+        afterClear.themeId = "midnight"
+    }
+
+    @Test
     fun saveAccountWithBlankUserMarksAccountLoggedOut() {
         prefs.saveAccount("   ", "secret", highQuality = false, backgroundStreaming = false)
 
