@@ -1199,23 +1199,22 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun loveCurrentTrack() {
-        val track = _state.value.currentTrack ?: return
-        val isCurrentlyLoved = _state.value.lovedTrackIds.contains(track.id)
-        val newLovedState = !isCurrentlyLoved
+        loveTrack(_state.value.currentTrack ?: return)
+    }
 
-        _state.update { current ->
-            val set = current.lovedTrackIds.toMutableSet()
-            if (newLovedState) set.add(track.id) else set.remove(track.id)
-            current.copy(lovedTrackIds = set)
+    /** Pandora feedback is add-only here; the client has no delete-feedback call. */
+    fun loveTrack(track: Track) {
+        if (_state.value.lovedTrackIds.contains(track.id)) {
+            addLog("[i]", "Song \"${track.title}\" is already loved.", LogType.INFO)
+            return
         }
-        if (newLovedState) {
-            addLog("[+]", "Loved song \"${track.title}\" by \"${track.artist}\"!", LogType.LOVE)
-            val stId = _state.value.currentStation?.id
-            if (stId != null) {
-                scope.launch { pandoraApiClient.addFeedback(stId, track.id, true) }
-            }
-        } else {
-            addLog("[i]", "Unloved song \"${track.title}\"", LogType.INFO)
+        _state.update { current ->
+            current.copy(lovedTrackIds = current.lovedTrackIds + track.id)
+        }
+        addLog("[+]", "Loved song \"${track.title}\" by \"${track.artist}\"!", LogType.LOVE)
+        val stId = track.stationId.ifBlank { _state.value.currentStation?.id ?: "" }
+        if (stId.isNotBlank()) {
+            scope.launch { pandoraApiClient.addFeedback(stId, track.id, true) }
         }
         notifyState()
     }
@@ -1244,11 +1243,12 @@ class PianobarPlayerManager internal constructor(
 
     fun bookmarkTrack() {
         val track = _state.value.currentTrack ?: return
+        if (_state.value.bookmarkedTrackIds.contains(track.id)) {
+            addLog("[i]", "Song \"${track.title}\" is already bookmarked.", LogType.INFO)
+            return
+        }
         _state.update { current ->
-            val set = current.bookmarkedTrackIds.toMutableSet()
-            val added = set.add(track.id)
-            if (!added) set.remove(track.id)
-            current.copy(bookmarkedTrackIds = set)
+            current.copy(bookmarkedTrackIds = current.bookmarkedTrackIds + track.id)
         }
         addLog("[b]", "Bookmarked song \"${track.title}\" by \"${track.artist}\".", LogType.COMMAND)
         scope.launch { pandoraApiClient.addSongBookmark(track.id) }

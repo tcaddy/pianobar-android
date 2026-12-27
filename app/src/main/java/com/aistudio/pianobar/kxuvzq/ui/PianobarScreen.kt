@@ -514,7 +514,7 @@ fun PianobarScreen(
                 playerManager.playTrack(track)
             },
             onToggleLove = { track ->
-                playerManager.loveCurrentTrack()
+                playerManager.loveTrack(track)
             }
         )
     }

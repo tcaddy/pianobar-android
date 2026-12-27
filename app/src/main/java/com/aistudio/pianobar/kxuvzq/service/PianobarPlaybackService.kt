@@ -515,10 +515,8 @@ class PianobarPlaybackService : MediaBrowserService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // This service is exported for Android Auto, so it only starts the notification.
         // Playback controls arrive through the non-exported PianobarControlReceiver.
-        if (intent?.action == ACTION_START) {
-            startForegroundNotification()
-        }
-        return START_STICKY
+        startForegroundNotification()
+        return START_NOT_STICKY
     }
 
     private fun startForegroundNotification() {
