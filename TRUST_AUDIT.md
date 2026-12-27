@@ -121,7 +121,7 @@ docker run --rm exodusprivacy/exodus-standalone --help
 scripts/exodus-audit.sh app/build/outputs/apk/release/app-release.apk exodus-report.json
 ```
 
-**CI workflow:** runs `exodusprivacy/exodus-standalone` via Docker, writes `exodus-report.json`, and fails if known trackers are detected.
+**CI workflow:** runs `scripts/exodus-audit.sh`, which uses the pinned `exodusprivacy/exodus-standalone` image tag via Docker, writes `exodus-report.json`, and fails if known trackers are detected. Renovate tracks the image tag in `scripts/exodus-audit.sh` with a regex manager in `renovate.json`.
 
 **Limitations:** Signature-based. It can miss unknown/custom trackers and cannot prove absence of all tracking. It should be combined with dependency review and manifest allowlists.
 

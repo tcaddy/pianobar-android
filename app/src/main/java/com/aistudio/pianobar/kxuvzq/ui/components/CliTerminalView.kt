@@ -41,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PianobarLog
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
@@ -145,14 +147,39 @@ fun CliTerminalView(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                val stationName = state.currentStation?.name ?: "No Station"
+                val station = state.currentStation
+                val stationLine = if (station != null) {
+                    stringResource(R.string.terminal_station_line, station.name, station.id)
+                } else {
+                    stringResource(R.string.terminal_station_none)
+                }
                 val track = state.currentTrack
-                val trackTitle = track?.title ?: "Ready"
-                val trackArtist = track?.artist ?: "Pianobar"
-                val trackAlbum = track?.album ?: "Pandora Radio"
+                val trackTitle = track?.title ?: stringResource(R.string.terminal_ready)
+                val trackArtist = track?.artist ?: stringResource(R.string.terminal_default_artist)
+                val trackAlbum = track?.album ?: stringResource(R.string.terminal_default_album)
+                val ratingSuffix = when {
+                    track == null -> ""
+                    state.lovedTrackIds.contains(track.id) -> stringResource(R.string.terminal_love_icon)
+                    state.bannedTrackIds.contains(track.id) -> stringResource(R.string.terminal_ban_icon)
+                    else -> ""
+                }
+                val songLine = stringResource(
+                    R.string.terminal_song_line,
+                    trackTitle,
+                    trackArtist,
+                    trackAlbum,
+                    ratingSuffix
+                )
+                val status = stringResource(
+                    when {
+                        state.isPlaying -> R.string.terminal_status_playing
+                        state.isBuffering -> R.string.terminal_status_buffering
+                        else -> R.string.terminal_status_paused
+                    }
+                )
 
                 Text(
-                    text = "|> Station: \"$stationName\"",
+                    text = stationLine,
                     fontFamily = MonoFontFamily,
                     fontSize = 12.sp,
                     color = TerminalText,
@@ -160,7 +187,7 @@ fun CliTerminalView(
                 )
 
                 Text(
-                    text = "|> \"$trackTitle\" by \"$trackArtist\" on \"$trackAlbum\"",
+                    text = songLine,
                     fontFamily = MonoFontFamily,
                     fontSize = 12.sp,
                     color = TerminalText
@@ -171,13 +198,13 @@ fun CliTerminalView(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "#   $timeFormatted  [${if (state.isPlaying) "PLAYING" else if (state.isBuffering) "BUFFER" else "PAUSED"}]",
+                        text = stringResource(R.string.terminal_time_line, timeFormatted, status),
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp,
                         color = TerminalInfo
                     )
                     Text(
-                        text = track?.audioBitrate ?: "AAC 192k",
+                        text = track?.audioBitrate ?: stringResource(R.string.terminal_default_bitrate),
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp,
                         color = TerminalPrompt
@@ -190,16 +217,16 @@ fun CliTerminalView(
 
         // CLI Quick Action Shortcut Bar
         val shortcuts = listOf(
-            "p" to "play/pause",
-            "n" to "next",
-            "+" to "love",
-            "-" to "ban",
-            "t" to "tired",
-            "b" to "bookmark",
-            "e" to "explain",
-            "s" to "stations",
-            "h" to "history",
-            "help" to "help"
+            "p" to stringResource(R.string.terminal_shortcut_play_pause),
+            "n" to stringResource(R.string.terminal_shortcut_next),
+            "+" to stringResource(R.string.terminal_shortcut_love),
+            "-" to stringResource(R.string.terminal_shortcut_ban),
+            "t" to stringResource(R.string.terminal_shortcut_tired),
+            "b" to stringResource(R.string.terminal_shortcut_bookmark),
+            "e" to stringResource(R.string.terminal_shortcut_explain),
+            "s" to stringResource(R.string.terminal_shortcut_stations),
+            "h" to stringResource(R.string.terminal_shortcut_history),
+            "help" to stringResource(R.string.terminal_shortcut_help)
         )
 
         Row(
@@ -279,7 +306,7 @@ fun CliTerminalView(
                     .testTag("cli_command_input"),
                 placeholder = {
                     Text(
-                        text = "Type pianobar command (p, n, +, -, s, e, help)...",
+                        text = stringResource(R.string.terminal_command_hint),
                         fontFamily = MonoFontFamily,
                         fontSize = 12.sp,
                         color = TerminalMuted
@@ -340,7 +367,7 @@ fun CliTerminalView(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send Command",
+                    contentDescription = stringResource(R.string.terminal_send_command_cd),
                     tint = TerminalOnAccent
                 )
             }

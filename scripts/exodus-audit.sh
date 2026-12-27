@@ -29,7 +29,7 @@ elif command -v docker >/dev/null 2>&1; then
   APK_NAME=$(basename "$APK")
   REPORT_DIR=$(cd "$(dirname "$REPORT")" && pwd)
   REPORT_NAME=$(basename "$REPORT")
-  docker run --rm -v "$APK_DIR:/apk" -v "$REPORT_DIR:/out" exodusprivacy/exodus-standalone \
+  docker run --rm -v "$APK_DIR:/apk" -v "$REPORT_DIR:/out" exodusprivacy/exodus-standalone:v1.5.0 \
     -j -o "/out/$REPORT_NAME" "/apk/$APK_NAME"
 else
   echo "ERROR: exodus-standalone or docker is required." >&2

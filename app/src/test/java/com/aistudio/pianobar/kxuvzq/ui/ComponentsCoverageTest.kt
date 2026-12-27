@@ -161,6 +161,7 @@ class ComponentsCoverageTest {
             PlayerState(
                 currentStation = sampleStation(),
                 currentTrack = sampleTrack(),
+                lovedTrackIds = setOf("t-1"),
                 isPlaying = true,
                 currentPositionMs = 65_000L,
                 durationMs = 185_000L,
@@ -187,7 +188,8 @@ class ComponentsCoverageTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("|> Station: \"Jazz Radio\"").assertIsDisplayed()
+        composeTestRule.onNodeWithText("|>  Station \"Jazz Radio\" (s-1)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("|>  \"Song t-1\" by \"Artist t-1\" on \"Album t-1\" <3").assertIsDisplayed()
         composeTestRule.onNodeWithText("#   -02:00/03:05  [PLAYING]").assertIsDisplayed()
         composeTestRule.onNodeWithTag("cli_btn_p").performScrollTo().performClick()
         assertEquals(listOf("p"), commands)
@@ -204,7 +206,7 @@ class ComponentsCoverageTest {
             state.value = PlayerState(isBuffering = true, isCliMode = true)
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("|> Station: \"No Station\"").assertIsDisplayed()
+        composeTestRule.onNodeWithText("|>  No Station").assertIsDisplayed()
         composeTestRule.onNodeWithText("#   -03:00/03:00  [BUFFER]").assertIsDisplayed()
 
         composeTestRule.runOnUiThread {
