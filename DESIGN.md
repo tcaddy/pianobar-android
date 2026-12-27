@@ -9,7 +9,9 @@ Every surface is a dark or paper "terminal", never a marketing page.
 - Keep the CLI vocabulary: authentic prompt glyphs (`[i]`, `[#]`, `[+]`, `[-]`,
   `[?]`, `[>]`, `[z]`), monospace logs, high contrast, restrained controls.
 - No gradients, floating sparkles, or decorative icon tiles. Color earns its
-  place through hierarchy, state, and selection only.
+  place through hierarchy, state, and selection only. The only exception is the
+  opt-in `ai-slop` parody theme, which is gated by `isAiSlopTheme` and is never
+  the default.
 - Lockscreen and notification controls stay limited to Play/Pause, Skip, and
   Close. Love/Ban remain in-app.
 - Launcher foreground assets must have transparent corners; the system splash

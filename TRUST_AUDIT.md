@@ -201,24 +201,29 @@ Publish works.
 
 ## Remaining lint / audit TODOs
 
-From `lint-results-release` (0 errors, 9 warnings). The KTX conversions, the
-`robolectricSdks` version-catalog move, and the widget spacer cleanup are done;
-the remaining lint output is advisory version checks only.
+From `./gradlew :app:lintRelease` on 2026-12-27: 0 errors, 7 warnings. All 7
+are advisory "newer version available" checks, listed below. Earlier
+non-version warnings (inlined permission constants, `usesPermissionFlags`,
+TV banner vector size, GPS feature for the cast location permission, exported
+service, deprecated `allowBackup`, ellipsis, `Uri.parse`) are fixed or carry a
+narrow `tools:ignore`/`@SuppressLint` annotation with a reason in the code.
 
 ### Dependency/version advisories
 
-Everything below is available but **deliberately withheld** — see
+Check each one before bumping. The toolchain and OkHttp lines are **deliberately
+withheld** — see
 [Toolchain pins](#toolchain-pins-ai-studio-publish-container) for the authority
-and the upgrade procedure. Each is pinned in `renovate.json` with the observed
-failure recorded. Do not bump any of them individually to quiet lint.
+and the upgrade procedure. They are pinned in `renovate.json` with the observed
+failure recorded. Do not bump them individually to quiet lint.
 
-- **Gradle / AGP**: Gradle 9.9.3 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves.
-- **OkHttp 4.12.1 → 5.x**: a major migration in its own right; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x.
-- **Robolectric 4.18.1**: held on offline `@Config(sdk = [34])` tests, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
+- **Gradle / AGP**: Gradle 9.9.4 and AGP 9.5.3 are available. AGP 9.2+ requires Gradle 9.4+, which the container does not run, so the toolchain stays on Gradle 9.3.1 / AGP 9.1.x until the container moves.
+- **OkHttp 4.12.1 → 5.5.1**: a major migration in its own right; `coil-compose` 2.7.0 is also compiled against OkHttp 4.x. Pinned to 4.x.
+- **Compose BOM 2026.12.00, activity-compose 1.13.1, core-ktx 1.20.0, WireMock 3.13.3**: normal Renovate updates, not pinned; bump when the Renovate PR is ready.
+- **Robolectric 4.18.1**: not listed by lint, but held on offline `@Config(sdk = [34])` tests, and its `android-all` jar is excluded from auto-updates in `renovate.json`. Offline `@Config(sdk = [34])` tests need `14-robolectric-10818077-i7` to match the preinstrumented version Robolectric hardcodes; SDK 37 jars additionally need JDK 21, while CI runs JDK 17. Any bump must change both in one step.
 
 ### Intentional / review-required
 - **Widget layout warnings**: `NestedWeights` and `UseCompoundDrawables` in both widget layouts are intentionally accepted. RemoteViews supports only a restricted view whitelist (no `Space` or flexbox), and the per-theme music-icon tint needs a separate `ImageView`. They carry narrow `tools:ignore` annotations with justification; do not refactor without verifying widget rendering on small sizes.
-- **`IconLauncherShape`**: if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
+- **`IconLauncherShape`** (not reported in the current run): if desired, provide a dedicated round launcher asset with a truly circular silhouette. The adaptive round icon XML is kept; old duplicate round PNGs were removed.
 - **MobSF**: add a heavier periodic/manual static-analysis audit (Docker-based MobSF workflow, artifact retention, severity threshold) as noted above.
 
 ### Process
