@@ -4,7 +4,7 @@ An authentic Android client inspired by the open-source console client [pianobar
 
 Pianobar brings the minimalist, hacker-friendly Pandora radio experience to modern Android with Jetpack Compose, Material Design 3, real background media streaming, and an integrated retro CLI mode.
 
-It is designed as a **minimal, privacy-respecting personal app**: no ads, no analytics, no trackers, and no unnecessary background services. APKs are published on GitHub Releases and installed manually. AI Studio publish was dropped on 2026-12-27 because AI Studio now requires a developer account to publish. Release builds use R8 shrinking/minification to keep the download small and runtime overhead low.
+It is designed as a **minimal, privacy-respecting personal app**: no ads, no analytics, no trackers, and no unnecessary background services. APKs are published on GitHub Releases and installed manually. Release builds use R8 shrinking/minification to keep the download small and runtime overhead low.
 
 ---
 
@@ -62,7 +62,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 - **No tracking or ads**: No analytics, crash-reporting SDKs, ad SDKs, or third-party trackers.
 - **Minimal permissions**: Only network/audio/foreground-service/notification permissions needed for Pandora streaming and media controls, plus the nearby-device/local-network/location permissions Chromecast discovery needs on Android versions that require them. The Chromecast permissions are requested on the first press of the cast button, not at app launch.
 - **Low overhead**: Lightweight Compose UI, no background telemetry, and R8 minification/resource shrinking enabled for release builds to keep download/runtime footprint small.
-- **Manual install**: APKs are published on GitHub Releases and installed manually. AI Studio publish is abandoned as of 2026-12-27; AI Studio may still be used for code edits through git.
+- **Manual install**: APKs are published on GitHub Releases and installed manually.
 - **Trust audit**: See [TRUST_AUDIT.md](TRUST_AUDIT.md) for the permission/component allowlist, CI audit checks, and privacy review checklist.
 
 ## Tech Stack & Architecture
@@ -86,9 +86,6 @@ Prerequisites: JDK 17, Android SDK platform 37, and build-tools 37.0.0. You do n
 # Clone the repository
 git clone https://github.com/tcaddy/pianobar-android.git
 cd pianobar-android
-
-# Check the toolchain pins (legacy AI Studio guard)
-scripts/verify-ai-studio-pins.sh
 
 # Run unit tests
 ./gradlew :app:testDebugUnitTest
