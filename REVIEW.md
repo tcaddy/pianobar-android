@@ -39,7 +39,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
 | UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
-| UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | open |
+| UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | done |
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
 | BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | open |
@@ -623,7 +623,7 @@ the diff.
 ### UI-4: Inconsistent default bitrate strings
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `Track.audioBitrate` defaults to `"AAC 192 kbps"`.
 `PianobarPlaybackService` and `PianobarWidgetProvider` default to `"AAC 192k"`.
 `PianobarApiClient` starts with `"128 kbps"` and builds
@@ -637,6 +637,8 @@ misleading info.
 **Suggested fix:** Pick one format and one default (the real requested
 quality). Build the display string in one helper, and use it in the card,
 terminal, notification, and widget.
+
+**Result:** Added `DEFAULT_AUDIO_BITRATE = "AAC 192 kbps"` and `formatAudioBitrate()` in `PianobarModels.kt`. The card, terminal resource, notification, widget, and API parser now use the same format (`AAC 192 kbps`, `AAC+ 64 kbps`, `MP3 128 kbps`). Test: `AudioBitrateTest`.
 
 **Verification:** A test checks the default track, notification subtext, and
 widget subtext match.

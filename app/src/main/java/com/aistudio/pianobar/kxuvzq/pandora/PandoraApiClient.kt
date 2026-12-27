@@ -1,8 +1,10 @@
 package com.aistudio.pianobar.kxuvzq.pandora
 
 import android.util.Log
+import com.aistudio.pianobar.kxuvzq.model.DEFAULT_AUDIO_BITRATE
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.model.formatAudioBitrate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -514,7 +516,7 @@ class PandoraApiClient(
             val songDuration = item.optLong("songDuration", 180L) * 1000L
 
             var streamUrl = ""
-            var audioBitrate = "128 kbps"
+            var audioBitrate = DEFAULT_AUDIO_BITRATE
             if (item.has("audioUrlMap")) {
                 val urlMap = item.getJSONObject("audioUrlMap")
                 val qualityKey = (if (highQuality) {
@@ -527,7 +529,7 @@ class PandoraApiClient(
                     streamUrl = httpsUrl(qObj.optString("audioUrl", ""))
                     val encoding = qObj.optString("encoding", "aacplus")
                     val bitrate = qObj.optString("bitrate", if (qualityKey == "highQuality") "128" else "64")
-                    audioBitrate = "$encoding $bitrate kbps"
+                    audioBitrate = formatAudioBitrate(encoding, bitrate)
                 }
             }
             if (streamUrl.isBlank()) {

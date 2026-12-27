@@ -20,6 +20,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.aistudio.pianobar.kxuvzq.MainActivity
 import com.aistudio.pianobar.kxuvzq.R
+import com.aistudio.pianobar.kxuvzq.model.DEFAULT_AUDIO_BITRATE
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.player.PianobarPlayerManager
 import com.aistudio.pianobar.kxuvzq.service.PianobarControlReceiver
@@ -485,7 +486,7 @@ class PianobarWidgetProvider : AppWidgetProvider() {
 
             if (!isCompact) {
                 val subtextPrefix = if (isSlop) "✨ pianobar" else "pianobar"
-                val subtext = "$subtextPrefix • ${track?.audioBitrate ?: "AAC 192k"}"
+                val subtext = "$subtextPrefix • ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}"
                 views.setTextViewText(R.id.widget_subtext, subtext)
                 views.setTextColor(
                     R.id.widget_subtext,
