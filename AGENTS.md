@@ -15,6 +15,8 @@ This document outlines key architectural guidelines, critical operational constr
 
 ## 2. Android Publishing & Packaging Lessons
 
+> **Update (2026-12-27):** AI Studio publish is abandoned. AI Studio now requires a developer account to publish, so APKs are published on GitHub Releases and installed manually. AI Studio may still be used to make code changes through git, but the app is not built there.
+
 ### Google Play Package Name vs. Namespace
 - Google Play strictly enforces unique application IDs.
 - Never use `com.example` in `applicationId` or `namespace` if the app is destined for Google Play.
@@ -32,7 +34,7 @@ This document outlines key architectural guidelines, critical operational constr
   - Set `versionName = "<new versionCode>.0"`.
 
 ### Dependency Pruning & APK Optimization
-- Do not blindly remove core SDKs (Firebase/Google Services plugins) if the platform's cloud build/export pipeline relies on them during pre-flight checks.
+- Do not blindly remove core SDKs without checking what still uses them. The old AI Studio build/export pipeline needed Firebase/Google Services plugins for pre-flight checks, but AI Studio publish is abandoned (2026-12-27), so those plugins can be removed once a local and CI build passes without them.
 - When optimizing APK size:
   - Remove truly unused large image drawables (such as intermediate AI-generated JPGs in `res/drawable/`).
   - Use proper alpha masking on PNGs instead of saving 1024x1024 uncompressed JPGs with solid corner fills.

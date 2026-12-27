@@ -12,7 +12,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 
 ## Constraints
 
-- **AI Studio packaging is still required.** The project uses Google AI Studio to package the built APK in a user-friendly way for personal install. Do not remove `metadata.json`, `.env.example`, `tooling-preview`, the `secrets`/`google-services` plugins, or the Google build integration until a real AI Studio build and export confirms they are not needed (see BUILD-1, DOC-3).
+- **AI Studio publish is abandoned (2026-12-27).** Google AI Studio now requires a developer account to publish. The owner will not publish there. APKs are published on GitHub Releases and installed manually. AI Studio may still be used as an LLM to make code changes through git, but the app is not built there. Build and signing pieces kept only for the old AI Studio publish flow can be removed or relaxed (see BUILD-1, BUILD-2, DOC-3, and the toolchain pins).
 - **Original pianobar has no gettext/i18n.** It hard-codes English messages and exposes output format strings as config values (`format_nowplaying_song`, `format_nowplaying_station`, `format_time`, `format_list_song`, `love_icon`, `ban_icon`, `tired_icon`, `at_icon`, `format_msg_*`). For terminal UI values, mimic those defaults and put the strings in Android resources so they can be translated later.
 
 ## Summary
@@ -42,6 +42,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | open |
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
+| BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | open |
 | CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | in progress |
 | CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | done |
 | CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | done |
@@ -606,12 +607,12 @@ parent.
 build slower. The README's MVVM claim keeps the lifecycle libraries looking
 needed.
 
-**Suggested fix:** After confirming with AI Studio builds, remove the unused
-lifecycle and tooling-preview entries (or add real previews). Consider moving
-`MainActivity` to `ComponentActivity` with a Material3 theme so `appcompat`
-can go too. Do not remove the `secrets`/`google-services` plugins or the
-`tooling-preview` dependency without checking the AI Studio build/Publish flow
-(see Constraints).
+**Suggested fix:** AI Studio publish is abandoned (see Constraints), so remove
+the unused lifecycle and tooling-preview entries (or add real previews).
+Consider moving `MainActivity` to `ComponentActivity` with a Material3 theme so
+`appcompat` can go too. Check whether the `secrets`/`google-services` plugins
+and the signing config comments are still needed once the build passes without
+them.
 
 **Verification:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes
 and lint reports no unused dependency warnings.
@@ -631,12 +632,43 @@ the version catalog.
 **Why it matters:** Minor. It is the one plugin version outside the catalog.
 
 **Suggested fix:** Move `org.gradle.toolchains.foojay-resolver-convention` to
-`libs.versions.toml` as a plugin alias. Leave the existing AI Studio pin
-structure alone.
+`libs.versions.toml` as a plugin alias. AI Studio publish is abandoned
+(2026-12-27, see Constraints), so the AI Studio pin structure and pin guard
+can be removed or relaxed in a later change.
 
-**Result:** Gradle does not expose the version catalog to the `plugins` block in `settings.gradle.kts` (`Unresolved reference libs`). The foojay version stays inline; the AI Studio pin structure stays unchanged.
+**Result:** Gradle does not expose the version catalog to the `plugins` block in `settings.gradle.kts` (`Unresolved reference libs`). The foojay version stays inline; the AI Studio pin structure stays unchanged. (2026-12-27: AI Studio publish is abandoned, so the pin structure no longer needs to be kept for builds.)
 
 **Verification:** Lint `UseTomlInstead` warning for that line is gone.
+
+---
+
+### BUILD-3: Remove legacy AI Studio constraints and pins
+
+**Priority:** Low
+**Status:** open
+**Evidence:** AI Studio publish is abandoned (2026-12-27, see Constraints), but
+these pieces remain: the Gradle 9.3.1 / AGP 9.1.x pins in `renovate.json`, the
+`pin-guard` CI job and `scripts/verify-ai-studio-pins.sh`, the AI Studio
+wording and pre-flight plugin rule in `AGENTS.md`, the "do not remove or
+modify" signing comments in `app/build.gradle.kts`, `metadata.json` with its
+Gemini capability, `.env.example` with a Gemini key template, and the
+`secrets`/`google-services` plugins that exist for AI Studio.
+
+**Why it matters:** These files keep the build tied to a flow the project no
+longer uses. They block normal toolchain updates and add noise to config, CI,
+and docs.
+
+**Suggested fix:** Remove the AI Studio-only guards and wording. Let Renovate
+update AGP and Gradle again. Check whether `metadata.json`, `.env.example`,
+the `secrets`/`google-services` plugins, and the AI Studio signing comments
+can go, and keep only what the local and CI builds need. Keep GitHub Releases
+signing with the three repository secrets. Keep `com.aistudio.pianobar.kxuvzq`
+as the application ID so existing installs can update.
+
+**Verification:** `./gradlew :app:assembleDebug :app:assembleRelease
+:app:testDebugUnitTest :app:lintRelease` passes. CI passes. No AI Studio
+publish requirement remains in docs or config. `scripts/verify-ai-studio-pins.sh`
+and the `pin-guard` job are gone or replaced by a plain CI check.
 
 ---
 
@@ -877,16 +909,14 @@ Gemini. The build applies the `secrets` and `google-services` plugins, and
 `app/build.gradle.kts` ignores `GEMINI_API_KEY` in the secrets plugin.
 
 **Why it matters:** The metadata claims a capability the app does not have.
-Reviewers and AI Studio may enable or expect Gemini behaviour that is not
-there. AGENTS.md says not to remove the plugins blindly, and this item does not
-ask for that. It asks to make the claim accurate.
+Reviewers may enable or expect Gemini behaviour that is not there. This item
+asks to make the claim accurate.
 
-**Suggested fix:** Confirm with AI Studio whether `metadata.json` can drop the
-Gemini capability and whether `.env.example` is still needed. If yes, remove
-both, or add a comment in README that explains why they are present. Leave the
-plugins alone unless the AI Studio pipeline confirms they are optional. The
-AI Studio packaging flow is still required for user-friendly APK installs, so
-keep these files until that flow is confirmed to work without them.
+**Suggested fix:** AI Studio publish is abandoned (2026-12-27, see Constraints).
+Remove the Gemini capability from `metadata.json` (or delete the file if
+AI Studio editing does not need it) and remove or rewrite `.env.example` so it
+does not advertise Gemini. Check whether the `secrets`/`google-services`
+plugins can be removed too.
 
 **Verification:** `metadata.json` matches the app's real capabilities, or the
 README explains the exception.
@@ -899,7 +929,7 @@ README explains the exception.
 - CI trust checks: permission/exported-component allowlist, tracker scan, pin
   guard, and an artifact-based release job that reuses green CI.
 - Security basics: `allowBackup=false`, no cleartext, exported-component
-  allowlist, the AI Studio debug key handled in CI only.
+  allowlist, the debug signing key handled in CI only.
 - Color contrast test in `PianobarThemesTest` and full Robolectric UI tests.
 - Real protocol code (Blowfish partner handshake, sync time offset) with
   WireMock tests, and no mock audio.
