@@ -11,6 +11,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Thrown when an Android Keystore encrypt or decrypt operation fails. */
+class KeystoreFailure(cause: Throwable) : Exception("Android Keystore operation failed", cause)
+
 /**
  * Hardware-backed Secure Enclave key management and AES-256-GCM cryptographic encryption.
  * Generates and binds keys inside Android's Hardware Security Module (StrongBox Keymaster / TEE),
@@ -95,7 +98,7 @@ object SecureEnclaveKeyStore {
             Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (e: Exception) {
             Log.e("SecureEnclave", "Hardware encryption failed", e)
-            ""
+            throw KeystoreFailure(e)
         }
     }
 
@@ -124,7 +127,7 @@ object SecureEnclaveKeyStore {
             String(decryptedBytes, Charsets.UTF_8)
         } catch (e: Exception) {
             Log.e("SecureEnclave", "Hardware decryption failed", e)
-            ""
+            throw KeystoreFailure(e)
         }
     }
 }

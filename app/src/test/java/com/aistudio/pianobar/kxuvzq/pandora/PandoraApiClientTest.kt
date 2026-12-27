@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -354,5 +355,37 @@ class PandoraApiClientTest {
         )
         assertEquals(2, sleepRequests.size)
         assertEquals("tr-4", decryptClientPayload(sleepRequests[0].bodyAsString).getString("trackToken"))
+    }
+
+    @Test
+    fun failureResponses_logOnlyCodeAndMessage_notBody() = runBlocking {
+        stubHandshake()
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.getPlaylist"))
+                .willReturn(
+                    aResponse().withStatus(200)
+                        .withBody("""{"stat":"fail","code":1003,"message":"Token expired","debug":"BODY_SECRET_MARKER"}""")
+                )
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("track.explainTrack"))
+                .willReturn(
+                    aResponse().withStatus(200)
+                        .withBody("""{"stat":"fail","code":1000,"message":"Explain failed","debug":"BODY_SECRET_MARKER"}""")
+                )
+        )
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
+
+        ShadowLog.clear()
+        api.fetchStationPlaylist("st-1")
+        assertNull(api.explainTrack("tr-1"))
+
+        val logs = ShadowLog.getLogs().map { it.msg }
+        assertTrue(logs.any { it.contains("Failed to retrieve playlist: code=1003") })
+        assertTrue(logs.any { it.contains("track.explainTrack failed: code=1000") })
+        assertFalse(logs.any { it.contains("BODY_SECRET_MARKER") })
     }
 }

@@ -2,6 +2,7 @@ package com.aistudio.pianobar.kxuvzq.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.aistudio.pianobar.kxuvzq.security.KeystoreFailure
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,7 +84,12 @@ class PianobarPreferencesTest {
     @Test
     fun saveAndClearAccount_preservesThemeIdWhileClearingCredentials() {
         prefs.themeId = "solarized"
-        prefs.saveAccount("listener@example.com", "top-secret", highQuality = false, backgroundStreaming = true)
+        val writer = PianobarPreferences(
+            context,
+            encryptSecret = { "enc:$it" },
+            decryptSecret = { it.removePrefix("enc:") }
+        )
+        writer.saveAccount("listener@example.com", "top-secret", highQuality = false, backgroundStreaming = true)
 
         val loaded = PianobarPreferences(context)
         assertEquals("listener@example.com", loaded.username)
@@ -116,5 +122,37 @@ class PianobarPreferencesTest {
         assertEquals("", prefs.username)
         assertEquals("", prefs.password)
         assertFalse(prefs.isLoggedIn)
+    }
+
+    @Test
+    fun decryptFailure_clearsStoredSecretAndLoginFlag_andSetsCredentialError() {
+        val failingRead = PianobarPreferences(
+            context,
+            encryptSecret = { "ciphertext" },
+            decryptSecret = { throw KeystoreFailure(IllegalStateException("key invalidated")) }
+        )
+        assertTrue(failingRead.saveAccount("listener@example.com", "top-secret", highQuality = true, backgroundStreaming = true))
+        assertTrue(failingRead.isLoggedIn)
+
+        assertEquals("", failingRead.password)
+        assertFalse(failingRead.isLoggedIn)
+        assertTrue(failingRead.credentialError?.contains("sign in again") == true)
+
+        val reloaded = PianobarPreferences(context)
+        assertEquals("", reloaded.password)
+        assertFalse(reloaded.isLoggedIn)
+    }
+
+    @Test
+    fun encryptFailure_doesNotStoreSecretOrLoginFlag_andSetsCredentialError() {
+        val failingWrite = PianobarPreferences(
+            context,
+            encryptSecret = { throw KeystoreFailure(IllegalStateException("keystore unavailable")) }
+        )
+        assertFalse(failingWrite.saveAccount("listener@example.com", "top-secret", highQuality = true, backgroundStreaming = true))
+        assertFalse(failingWrite.isLoggedIn)
+        assertEquals("", failingWrite.password)
+        assertTrue(failingWrite.credentialError?.contains("sign in again") == true)
+        assertFalse(PianobarPreferences(context).isLoggedIn)
     }
 }

@@ -147,7 +147,7 @@ When reviewing changes, especially dependency bumps or build config changes:
 - [ ] Release build remains minified/shrunk (`isMinifyEnabled=true`, `isShrinkResources=true`).
 - [ ] `google-services` remains optional/pass-through unless a real Google service is intentionally added and documented.
 - [ ] Any new network endpoint or cleartext requirement is documented.
-- [ ] Sensitive data is not written to logs/backups.
+- [ ] Sensitive data is not written to logs/backups. Do not log request or response bodies; log only status, error code, and error message.
 
 ## Local audit quickstart
 
