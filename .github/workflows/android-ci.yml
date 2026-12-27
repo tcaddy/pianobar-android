@@ -28,6 +28,7 @@ jobs:
   pin-guard:
     name: AI Studio pin guard
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Tag pushes reuse the CI run for the same commit in the release job.
     if: github.ref_type != 'tag'
     steps:
@@ -43,48 +44,20 @@ jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.ref_type != 'tag'
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4.0.4
-        with:
-          # compileSdk is 37 (see app/build.gradle.kts), with build-tools 37.0.0.
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.5.0
-
-      # app/build.gradle.kts points the debug signing config at
-      # <rootDir>/debug.keystore, which is intentionally not checked in.
-      - name: Generate debug signing keystore
-        run: |
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storetype JKS \
-            -storepass android \
-            -keypass android \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+      - name: Set up Android build environment
+        uses: ./.github/actions/android-setup
 
       - name: Run unit tests
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Generate unit test coverage report
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:createDebugUnitTestCoverageReport --stacktrace
+        run: ./gradlew :app:createDebugUnitTestCoverageReport --stacktrace
 
       - name: Upload unit test report
         if: always()
@@ -108,27 +81,17 @@ jobs:
   build:
     name: Build APKs
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: test
     if: github.ref_type != 'tag'
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
+      - name: Set up Android build environment
+        uses: ./.github/actions/android-setup
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4.0.4
-        with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.5.0
-
-      - name: Generate signing keystores
+      - name: Generate release signing keystore
         env:
           # Optional repository secrets. When all three are present the real
           # release key is used; otherwise a throwaway CI key is generated so
@@ -139,16 +102,6 @@ jobs:
           SECRET_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
-          # Debug keystore expected at <rootDir>/debug.keystore.
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storetype JKS \
-            -storepass android \
-            -keypass android \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
 
           if [ -n "${SECRET_KEYSTORE_BASE64:-}" ] \
             && [ -n "${SECRET_STORE_PASSWORD:-}" ] \
@@ -178,9 +131,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Assemble debug and release APKs
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
 
       - name: Upload APKs
         uses: actions/upload-artifact@v7.0.2
@@ -197,41 +148,18 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: test
     if: github.ref_type != 'tag'
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4.0.4
-        with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.5.0
-
-      - name: Generate debug signing keystore
-        run: |
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storetype JKS \
-            -storepass android \
-            -keypass android \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+      - name: Set up Android build environment
+        uses: ./.github/actions/android-setup
 
       - name: Run lint
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:lintRelease --stacktrace
+        run: ./gradlew :app:lintRelease --stacktrace
 
       - name: Upload lint report
         if: always()
@@ -249,6 +177,7 @@ jobs:
   trust-audit:
     name: Trust audit
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: build
     if: github.ref_type != 'tag'
     steps:
@@ -272,15 +201,11 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           scripts/audit-apk.sh "$APK"
 
-      - name: Exodus tracker scan (Docker)
+      - name: Exodus tracker scan
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          APK_DIR=$(dirname "$APK")
-          APK_NAME=$(basename "$APK")
-          docker run --rm -v "$PWD/$APK_DIR:/app" exodusprivacy/exodus-standalone -j -o "/app/exodus-report.json" "/app/$APK_NAME"
-          python3 -c "import json,sys; d=json.load(open('$APK_DIR/exodus-report.json')); trackers=d.get('trackers',[]); print(f'Trackers detected: {len(trackers)}'); [print(' - '+(t.get('name',str(t)) if isinstance(t,dict) else str(t))) for t in trackers]; sys.exit(1 if trackers else 0)"
-          cp "$APK_DIR/exodus-report.json" exodus-report.json
+          scripts/exodus-audit.sh "$APK" exodus-report.json
 
       - name: Upload trust audit artifacts
         if: always()
@@ -299,6 +224,7 @@ jobs:
   release:
     name: Publish release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: [ build, trust-audit ]
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     permissions:

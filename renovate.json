@@ -29,10 +29,10 @@
       "allowedVersions": "/^9\\.1\\./"
     },
     {
-      "description": "Pin Gradle wrapper to 9.3.x to match Google AI Studio's pre-installed Gradle 9.3.1 build/publish runtime (no public AI Studio URL documents the container version; AGP 9.1's Gradle 9.3.1 requirement is documented at https://developer.android.com/build/releases/gradle-plugin).",
+      "description": "Pin Gradle wrapper to 9.3.1 to match Google AI Studio's pre-installed Gradle 9.3.1 build/publish runtime and scripts/verify-ai-studio-pins.sh (no public AI Studio URL documents the container version; AGP 9.1's Gradle 9.3.1 requirement is documented at https://developer.android.com/build/releases/gradle-plugin).",
       "matchManagers": ["gradle-wrapper"],
       "matchPackageNames": ["gradle"],
-      "allowedVersions": "/^9\\.3\\./"
+      "allowedVersions": "/^9\\.3\\.1$/"
     },
     {
       "description": "Group Jetpack Compose BOM, Compose libraries, and Activity Compose",
@@ -109,10 +109,22 @@
       "enabled": false
     },
     {
-      "description": "Group GitHub Actions workflow dependencies together",
+      "description": "Group GitHub Actions workflow dependencies together and pin every action to a full commit SHA",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions",
-      "groupSlug": "github-actions"
+      "groupSlug": "github-actions",
+      "pinDigests": true
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Track the Exodus Privacy image tag in scripts/exodus-audit.sh; docker run in a shell script is not parsed by the docker manager",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/exodus-audit\\.sh$/"],
+      "matchStrings": [
+        "(?<depName>exodusprivacy/exodus-standalone):(?<currentValue>v[0-9.]+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

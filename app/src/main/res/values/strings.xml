@@ -28,4 +28,31 @@
     <string name="login_connecting">Connecting to Tuner…</string>
     <string name="login_submit">Log In &amp; Load Stations</string>
     <string name="auto_sign_in_subtitle">Open Pianobar on your phone to sign in</string>
+
+    <!-- Terminal CLI -->
+    <string name="terminal_station_line">"|&gt;  Station \"%1$s\" (%2$s)"</string>
+    <string name="terminal_station_none">"|&gt;  No Station"</string>
+    <string name="terminal_song_line">"|&gt;  \"%1$s\" by \"%2$s\" on \"%3$s\"%4$s"</string>
+    <string name="terminal_love_icon">" &lt;3"</string>
+    <string name="terminal_ban_icon">" &lt;/3"</string>
+    <string name="terminal_time_line">"#   %1$s  [%2$s]"</string>
+    <string name="terminal_status_playing">PLAYING</string>
+    <string name="terminal_status_buffering">BUFFER</string>
+    <string name="terminal_status_paused">PAUSED</string>
+    <string name="terminal_ready">Ready</string>
+    <string name="terminal_default_artist">Pianobar</string>
+    <string name="terminal_default_album">Pandora Radio</string>
+    <string name="terminal_default_bitrate">AAC 192k</string>
+    <string name="terminal_shortcut_play_pause">play/pause</string>
+    <string name="terminal_shortcut_next">next</string>
+    <string name="terminal_shortcut_love">love</string>
+    <string name="terminal_shortcut_ban">ban</string>
+    <string name="terminal_shortcut_tired">tired</string>
+    <string name="terminal_shortcut_bookmark">bookmark</string>
+    <string name="terminal_shortcut_explain">explain</string>
+    <string name="terminal_shortcut_stations">stations</string>
+    <string name="terminal_shortcut_history">history</string>
+    <string name="terminal_shortcut_help">help</string>
+    <string name="terminal_command_hint">Type pianobar command (p, n, +, -, s, e, help)…</string>
+    <string name="terminal_send_command_cd">Send Command</string>
 </resources>

@@ -10,6 +10,11 @@ Each item has an ID. Set `Status:` to `open`, `in progress`, `done`, or
 
 Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 
+## Constraints
+
+- **AI Studio packaging is still required.** The project uses Google AI Studio to package the built APK in a user-friendly way for personal install. Do not remove `metadata.json`, `.env.example`, `tooling-preview`, the `secrets`/`google-services` plugins, or the Google build integration until a real AI Studio build and export confirms they are not needed (see BUILD-1, DOC-3).
+- **Original pianobar has no gettext/i18n.** It hard-codes English messages and exposes output format strings as config values (`format_nowplaying_song`, `format_nowplaying_station`, `format_time`, `format_list_song`, `love_icon`, `ban_icon`, `tired_icon`, `at_icon`, `format_msg_*`). For terminal UI values, mimic those defaults and put the strings in Android resources so they can be translated later.
+
 ## Summary
 
 | ID | Area | Item | Priority | Status |
@@ -31,15 +36,15 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | open |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
 | ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | open |
-| UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | open |
+| UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
 | UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | open |
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
-| CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | open |
-| CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | open |
-| CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | open |
+| CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | in progress |
+| CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | done |
+| CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | done |
 | CI-4 | CI | No coverage gate, no on-device test job | Low | open |
 | TEST-1 | Tests | Two test files are named `*CoverageTest` and test many screens at once | Low | open |
 | TEST-2 | Tests | Tests share the global singleton and static widget state | Medium | open |
@@ -490,7 +495,7 @@ methods.
 ### UI-1: Most visible UI text and content descriptions are hard-coded English
 
 **Priority:** Medium
-**Status:** open
+**Status:** in progress
 **Evidence:** `strings.xml` has 29 strings. The UI has dozens of hard-coded
 labels (for example `"Settings"`, `"Pandora Stations"`, `"Song History"`,
 `"Sleep Timer"`, `"Sign Out"`) and 22 `contentDescription = "..."` literals
@@ -508,6 +513,8 @@ translated content descriptions.
 `res/values/strings.xml` with format arguments and plurals. Add a test or lint
 check to stop new literals in `Text(...)` and `contentDescription`. Keep
 existing English text the same so UI tests still match.
+
+**Result (partial):** Terminal view strings now come from `strings.xml`. The terminal station/song/time lines use original pianobar's default format values (`Station "%n" (%i)`, `"%t" by "%a" on "%l"`, `%s%r/%t`, ` <3`/` </3` icons). Other UI text, content descriptions, and manager log messages are still hard-coded.
 
 **Verification:** `grep` finds no `Text("` or `contentDescription = "` in
 `app/src/main/java` outside test-only previews. All UI tests still pass.
@@ -602,8 +609,9 @@ needed.
 **Suggested fix:** After confirming with AI Studio builds, remove the unused
 lifecycle and tooling-preview entries (or add real previews). Consider moving
 `MainActivity` to `ComponentActivity` with a Material3 theme so `appcompat`
-can go too. Do not remove the `secrets`/`google-services` plugins without
-checking the AI Studio pipeline (see AGENTS.md).
+can go too. Do not remove the `secrets`/`google-services` plugins or the
+`tooling-preview` dependency without checking the AI Studio build/Publish flow
+(see Constraints).
 
 **Verification:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes
 and lint reports no unused dependency warnings.
@@ -635,7 +643,7 @@ structure alone.
 ### CI-1: Actions are pinned to mutable tags, not commit SHAs
 
 **Priority:** Medium
-**Status:** open
+**Status:** in progress
 **Evidence:** `.github/workflows/android-ci.yml` references
 `actions/checkout@v7.0.1`, `actions/setup-java@v6.3.0`,
 `android-actions/setup-android@v4.0.4`, `gradle/actions/setup-gradle@v6.5.0`,
@@ -648,6 +656,8 @@ SHA pins make the workflow reproducible.
 **Suggested fix:** Pin every `uses:` to a full commit SHA with a version
 comment, and enable Renovate `pinDigests` for `github-actions`.
 
+**Result:** `renovate.json` now sets `pinDigests: true` on the `github-actions` rule, so Renovate will open the SHA-pin PR. Mark done after that PR merges.
+
 **Verification:** Every `uses:` line has a 40-character SHA. Renovate still
 raises update PRs.
 
@@ -656,7 +666,7 @@ raises update PRs.
 ### CI-2: `trust-audit` inlines Exodus logic that already exists in a script
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `scripts/exodus-audit.sh` runs Exodus locally or in Docker and
 parses several JSON shapes (`trackers`, `reports`, `apks`, list). The
 `trust-audit` job runs `docker run ... exodusprivacy/exodus-standalone` and a
@@ -670,6 +680,8 @@ fails, or the reverse. The script is dead weight if CI never uses it.
 (with Docker available, as it is on ubuntu-latest), or delete the duplicate
 logic from one side. Pin the image tag or digest.
 
+**Result:** `trust-audit` calls `scripts/exodus-audit.sh`. The Docker image is pinned to `exodusprivacy/exodus-standalone:v1.5.0`, and a Renovate regex manager tracks the tag.
+
 **Verification:** CI runs the script and uploads the same report. A local run
 behaves the same.
 
@@ -678,7 +690,7 @@ behaves the same.
 ### CI-3: CI repeats keystore and `chmod` steps in three jobs, has no job timeouts
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `test`, `build`, and `lint` each have the same `Set up JDK`,
 `Set up Android SDK`, `Set up Gradle`, and `Generate debug signing keystore`
 steps (with the same `keytool` arguments), and each test/build/lint step
@@ -692,6 +704,8 @@ three copies. A stuck job costs CI minutes.
 JDK + SDK + Gradle + debug keystore, or a small script. `chmod +x gradlew` can
 be committed once (the file already has the exec bit locally; check git mode).
 Add `timeout-minutes: 30` (or similar) to each job.
+
+**Result:** Composite action `.github/actions/android-setup` holds JDK, SDK, Gradle, and debug keystore setup. `gradlew` is executable in git, so the `chmod` steps are gone. Every job has `timeout-minutes`.
 
 **Verification:** Workflow diff removes the duplicated blocks. A dry read shows
 each job calls the shared action.
@@ -870,7 +884,9 @@ ask for that. It asks to make the claim accurate.
 **Suggested fix:** Confirm with AI Studio whether `metadata.json` can drop the
 Gemini capability and whether `.env.example` is still needed. If yes, remove
 both, or add a comment in README that explains why they are present. Leave the
-plugins alone unless the AI Studio pipeline confirms they are optional.
+plugins alone unless the AI Studio pipeline confirms they are optional. The
+AI Studio packaging flow is still required for user-friendly APK installs, so
+keep these files until that flow is confirmed to work without them.
 
 **Verification:** `metadata.json` matches the app's real capabilities, or the
 README explains the exception.

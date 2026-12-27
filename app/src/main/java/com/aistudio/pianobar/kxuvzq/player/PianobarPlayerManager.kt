@@ -650,8 +650,9 @@ class PianobarPlayerManager internal constructor(
         }
         notifyState()
 
-        addLog("[#]", "Station \"${_state.value.currentStation?.name}\" (0)", LogType.INFO)
-        addLog("[#]", "|> \"${track.title}\" by \"${track.artist}\" on \"${track.album}\"", LogType.PLAYING)
+        val activeStation = _state.value.currentStation
+        addLog("[#]", if (activeStation != null) "Station \"${activeStation.name}\" (${activeStation.id})" else "No Station", LogType.INFO)
+        addLog("[#]", "|>  \"${track.title}\" by \"${track.artist}\" on \"${track.album}\"", LogType.PLAYING)
         addLog("[i]", "Stream: ${track.audioBitrate} • Genome ID: ${track.id}", LogType.INFO)
 
         // Watchdog: if PlaybackEngine stalls while preparing, abort and skip/refresh
