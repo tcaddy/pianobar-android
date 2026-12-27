@@ -84,7 +84,6 @@ class PianobarPlayerManager internal constructor(
     private var pendingLoginUser: String? = null
     private var pendingLoginPass: String? = null
     private var pendingLoginHq: Boolean = true
-    private var pendingLoginBg: Boolean = true
 
     // Callbacks for service synchronization
     var onStateChanged: ((PlayerState) -> Unit)? = null
@@ -274,7 +273,7 @@ class PianobarPlayerManager internal constructor(
 
             if (isUserLoggedIn && savedPass.isNotBlank()) {
                 addLog("[i]", "Authenticating with stored credentials for $savedUser...", LogType.INFO)
-                saveAndLoginAccount(savedUser, savedPass, isHq, prefs.isBackgroundStreaming)
+                saveAndLoginAccount(savedUser, savedPass, isHq)
             } else {
                 addLog("[?]", "No credentials configured. Please sign in to Pandora to load stations.", LogType.PROMPT)
             }
@@ -302,7 +301,7 @@ class PianobarPlayerManager internal constructor(
                             delay(600L)
                             if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
                                 addLog("[#]", "Network restored. Retrying Pandora authentication...", LogType.INFO)
-                                saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+                                saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
                                 return@launch
                             }
                             val shouldAutoRecover = _state.value.isUserLoggedIn &&
@@ -987,7 +986,7 @@ class PianobarPlayerManager internal constructor(
 
     fun togglePlayPause() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         val player = playbackEngine
@@ -1011,7 +1010,7 @@ class PianobarPlayerManager internal constructor(
 
     fun play() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         if (_state.value.isCasting) {
@@ -1167,7 +1166,7 @@ class PianobarPlayerManager internal constructor(
     fun skipNext() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
             addLog("[n]", "Retrying Pandora login & station sync...", LogType.COMMAND)
-            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq, pendingLoginBg)
+            saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
         val station = _state.value.currentStation ?: _stations.value.firstOrNull() ?: return
@@ -1382,8 +1381,8 @@ class PianobarPlayerManager internal constructor(
         addLog("[q]", "Toggled QuickMix inclusion for station.", LogType.COMMAND)
     }
 
-    fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean, backgroundStreaming: Boolean) {
-        val savedSecurely = preferences?.saveAccount(user, pass, highQuality, backgroundStreaming) ?: true
+    fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean) {
+        val savedSecurely = preferences?.saveAccount(user, pass, highQuality) ?: true
         if (!savedSecurely) {
             addLog("[!]", preferences?.credentialError ?: "Could not save password securely.", LogType.WARNING)
         }
@@ -1417,7 +1416,6 @@ class PianobarPlayerManager internal constructor(
         pendingLoginUser = trimmedUser
         pendingLoginPass = pass.trim()
         pendingLoginHq = highQuality
-        pendingLoginBg = backgroundStreaming
 
         _state.update {
             it.copy(

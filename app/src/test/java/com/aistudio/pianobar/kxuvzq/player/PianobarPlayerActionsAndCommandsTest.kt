@@ -555,7 +555,7 @@ class PianobarPlayerActionsAndCommandsTest {
             }
         )
         val failingManager = createManager(this, apiClient = PandoraApiClient(failLoginEndpoint))
-        failingManager.saveAndLoginAccount("bad@example.com", "wrong", highQuality = true, backgroundStreaming = true)
+        failingManager.saveAndLoginAccount("bad@example.com", "wrong", highQuality = true)
 
         val errDeadline = System.currentTimeMillis() + 5_000L
         while (failingManager.state.value.isBuffering && System.currentTimeMillis() < errDeadline) {
@@ -593,7 +593,7 @@ class PianobarPlayerActionsAndCommandsTest {
         )
         val engines = mutableListOf<FakePlaybackEngine>()
         val okManager = createManager(this, apiClient = PandoraApiClient(okEndpoint), engines = engines)
-        okManager.saveAndLoginAccount("listener@example.com", "secret", highQuality = true, backgroundStreaming = true)
+        okManager.saveAndLoginAccount("listener@example.com", "secret", highQuality = true)
 
         val okDeadline = System.currentTimeMillis() + 5_000L
         while (okManager.state.value.currentTrack?.id != "s-track-1" && System.currentTimeMillis() < okDeadline) {
@@ -631,7 +631,7 @@ class PianobarPlayerActionsAndCommandsTest {
             playlistHandler = { listOf(sampleTrack("free-1")) }
         )
         val manager = createManager(this, apiClient = PandoraApiClient(freeEndpoint))
-        manager.saveAndLoginAccount("free@example.com", "secret", highQuality = true, backgroundStreaming = true)
+        manager.saveAndLoginAccount("free@example.com", "secret", highQuality = true)
 
         val deadline = System.currentTimeMillis() + 5_000L
         while (manager.state.value.currentTrack?.id != "free-1" && System.currentTimeMillis() < deadline) {

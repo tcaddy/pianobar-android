@@ -117,9 +117,6 @@ fun SettingsSheet(
     var highQualityAudio by remember {
         mutableStateOf(prefs?.isHighQualityAudio ?: state.isHighQualityAudio)
     }
-    var backgroundPlayback by remember {
-        mutableStateOf(prefs?.isBackgroundStreaming ?: true)
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -434,28 +431,6 @@ fun SettingsSheet(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Background Streaming Service", color = TextPrimary, fontSize = 14.sp)
-                            Text("Keep radio playing when app is minimized or screen off", color = TextSecondary, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = backgroundPlayback,
-                            onCheckedChange = { backgroundPlayback = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = PianoOnSuccess,
-                                checkedTrackColor = PianoGreen,
-                                uncheckedThumbColor = TextSecondary,
-                                uncheckedTrackColor = PianoSurfaceElevated
-                            )
-                        )
-                    }
                 }
             }
 
@@ -714,8 +689,7 @@ fun SettingsSheet(
                 playerManager.saveAndLoginAccount(
                     user = pandoraUser,
                     pass = pandoraPass,
-                    highQuality = highQualityAudio,
-                    backgroundStreaming = backgroundPlayback
+                    highQuality = highQualityAudio
                 )
                 onShowSavedToast()
                 onDismiss()

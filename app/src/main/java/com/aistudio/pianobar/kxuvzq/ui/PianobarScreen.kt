@@ -556,8 +556,7 @@ fun PianobarScreen(
                 playerManager.saveAndLoginAccount(
                     user = email,
                     pass = pass,
-                    highQuality = state.isHighQualityAudio,
-                    backgroundStreaming = true
+                    highQuality = state.isHighQualityAudio
                 )
             }
         )

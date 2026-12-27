@@ -42,7 +42,6 @@ class PianobarPreferencesTest {
         assertEquals("", prefs.password)
         assertFalse(prefs.isLoggedIn)
         assertTrue(prefs.isHighQualityAudio)
-        assertTrue(prefs.isBackgroundStreaming)
         assertEquals("midnight", prefs.themeId)
 
         prefs.lastStationId = "station-42"
@@ -50,7 +49,6 @@ class PianobarPreferencesTest {
         prefs.password = ""
         prefs.isLoggedIn = true
         prefs.isHighQualityAudio = false
-        prefs.isBackgroundStreaming = false
 
         val reloaded = PianobarPreferences(context)
         assertEquals("station-42", reloaded.lastStationId)
@@ -58,7 +56,6 @@ class PianobarPreferencesTest {
         assertEquals("", reloaded.password)
         assertTrue(reloaded.isLoggedIn)
         assertFalse(reloaded.isHighQualityAudio)
-        assertFalse(reloaded.isBackgroundStreaming)
     }
 
     @Test
@@ -89,7 +86,7 @@ class PianobarPreferencesTest {
             encryptSecret = { "enc:$it" },
             decryptSecret = { it.removePrefix("enc:") }
         )
-        writer.saveAccount("listener@example.com", "top-secret", highQuality = false, backgroundStreaming = true)
+        writer.saveAccount("listener@example.com", "top-secret", highQuality = false)
 
         val loaded = PianobarPreferences(context)
         assertEquals("listener@example.com", loaded.username)
@@ -108,12 +105,11 @@ class PianobarPreferencesTest {
 
     @Test
     fun saveAccountWithBlankUserMarksAccountLoggedOut() {
-        prefs.saveAccount("   ", "secret", highQuality = false, backgroundStreaming = false)
+        prefs.saveAccount("   ", "secret", highQuality = false)
 
         assertFalse(prefs.isLoggedIn)
         assertEquals("   ", prefs.username)
         assertFalse(prefs.isHighQualityAudio)
-        assertFalse(prefs.isBackgroundStreaming)
 
         prefs.sleepTimerEndAtMs = 1_700_000_000_000L
         assertEquals(1_700_000_000_000L, PianobarPreferences(context).sleepTimerEndAtMs)
@@ -131,7 +127,7 @@ class PianobarPreferencesTest {
             encryptSecret = { "ciphertext" },
             decryptSecret = { throw KeystoreFailure(IllegalStateException("key invalidated")) }
         )
-        assertTrue(failingRead.saveAccount("listener@example.com", "top-secret", highQuality = true, backgroundStreaming = true))
+        assertTrue(failingRead.saveAccount("listener@example.com", "top-secret", highQuality = true))
         assertTrue(failingRead.isLoggedIn)
 
         assertEquals("", failingRead.password)
@@ -149,7 +145,7 @@ class PianobarPreferencesTest {
             context,
             encryptSecret = { throw KeystoreFailure(IllegalStateException("keystore unavailable")) }
         )
-        assertFalse(failingWrite.saveAccount("listener@example.com", "top-secret", highQuality = true, backgroundStreaming = true))
+        assertFalse(failingWrite.saveAccount("listener@example.com", "top-secret", highQuality = true))
         assertFalse(failingWrite.isLoggedIn)
         assertEquals("", failingWrite.password)
         assertTrue(failingWrite.credentialError?.contains("sign in again") == true)
