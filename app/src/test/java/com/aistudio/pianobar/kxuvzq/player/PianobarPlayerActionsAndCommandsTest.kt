@@ -239,6 +239,75 @@ class PianobarPlayerActionsAndCommandsTest {
         return manager
     }
 
+    private fun TestScope.awaitCondition(timeoutMs: Long = 5_000L, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            runCurrent()
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun loveTrack_affectsOnlyTheGivenTrack_andIsAddOnly() = runTest {
+        val recordedMethods = CopyOnWriteArrayList<String>()
+        val endpoint = startMockPandoraServer(recordedMethods = recordedMethods)
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        runBlocking { api.loginAndFetchStations("user@example.com", "secret") }
+
+        val manager = createManager(this, apiClient = api)
+        val current = sampleTrack("t-current")
+        val historyTrack = sampleTrack("t-history").copy(stationId = "st-history")
+        manager.setStateForTesting {
+            it.copy(
+                isUserLoggedIn = true,
+                currentStation = sampleStation(),
+                currentTrack = current,
+                history = listOf(historyTrack)
+            )
+        }
+
+        manager.loveTrack(historyTrack)
+        awaitCondition { recordedMethods.count { it == "station.addFeedback" } == 1 }
+        assertEquals(setOf("t-history"), manager.state.value.lovedTrackIds)
+        assertEquals(1, recordedMethods.count { it == "station.addFeedback" })
+
+        manager.loveTrack(historyTrack)
+        runCurrent()
+        Thread.sleep(100)
+        runCurrent()
+        assertEquals(setOf("t-history"), manager.state.value.lovedTrackIds)
+        assertEquals(1, recordedMethods.count { it == "station.addFeedback" })
+    }
+
+    @Test
+    fun bookmarkTrack_isAddOnly_andKeepsLocalState() = runTest {
+        val recordedMethods = CopyOnWriteArrayList<String>()
+        val endpoint = startMockPandoraServer(recordedMethods = recordedMethods)
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        runBlocking { api.loginAndFetchStations("user@example.com", "secret") }
+
+        val manager = createManager(this, apiClient = api)
+        manager.setStateForTesting {
+            it.copy(
+                isUserLoggedIn = true,
+                currentStation = sampleStation(),
+                currentTrack = sampleTrack("t1")
+            )
+        }
+
+        manager.bookmarkTrack()
+        awaitCondition { recordedMethods.count { it == "bookmark.addSongBookmark" } == 1 }
+        assertTrue(manager.state.value.bookmarkedTrackIds.contains("t1"))
+        assertEquals(1, recordedMethods.count { it == "bookmark.addSongBookmark" })
+
+        manager.bookmarkTrack()
+        runCurrent()
+        Thread.sleep(100)
+        runCurrent()
+        assertTrue(manager.state.value.bookmarkedTrackIds.contains("t1"))
+        assertEquals(1, recordedMethods.count { it == "bookmark.addSongBookmark" })
+    }
+
     @Test
     fun executeTerminalCommand_dispatchesPlaybackFeedbackSleepAndHelpShortcuts() = runTest {
         val recordedMethods = CopyOnWriteArrayList<String>()

@@ -191,6 +191,17 @@ class PianobarPlaybackServiceTest {
     }
 
     @Test
+    fun nullIntentRestart_doesNotCrash_andIsNotSticky() {
+        val service = startService()
+        val result = service.onStartCommand(null, 0, 1)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(android.app.Service.START_NOT_STICKY, result)
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        assertNotNull(Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID))
+    }
+
+    @Test
     fun mediaSession_opensAppWhenMediaCardIsTapped() {
         val service = startService()
         val sessionActivity = service.getSessionActivityForTesting()

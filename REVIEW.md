@@ -19,11 +19,11 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 
 | ID | Area | Item | Priority | Status |
 | --- | --- | --- | --- | --- |
-| BUG-1 | Behaviour | History love button loves the current song, not the row | High | open |
+| BUG-1 | Behaviour | History love button loves the current song, not the row | High | done |
 | BUG-2 | Behaviour | Station create/delete/QuickMix are local only, not Pandora calls | High | open |
 | BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | open |
-| BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | open |
-| BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | open |
+| BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | done |
+| BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | done |
 | BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | open |
 | SEC-1 | Security | API client keeps the plaintext password in memory and logs response bodies | Medium | open |
 | SEC-2 | Honesty | "Secure Enclave" name and docs overstate StrongBox/TEE fallback | Low | open |
@@ -73,6 +73,12 @@ state of the song that is playing now. The row the user tapped does not change.
 `setTrackLoved(track, loved)`) that updates the track ID in
 `lovedTrackIds` and sends `addFeedback` for the correct station and track. Use
 it from history. Keep `loveCurrentTrack()` as a thin caller.
+
+**Result:** Added `loveTrack(track)` and made `loveCurrentTrack()` call it.
+History rows now pass the row track to `loveTrack(track)`. Love is add-only
+(see BUG-4). Test: `loveTrack_affectsOnlyTheGivenTrack_andIsAddOnly` in
+`PianobarPlayerActionsAndCommandsTest`. The existing `HistorySheet` test still
+checks that the clicked row is passed to `onToggleLove`.
 
 **Verification:** A test where the current track is A and a history row is B.
 Tapping love on B changes only B. A UI test clicks a history row's heart and
@@ -156,6 +162,13 @@ add-only if there is no delete call. Log "Removed bookmark" when the toggle
 turns off, and only call the bookmark API when adding (or implement the delete
 call).
 
+**Result:** Love and bookmark are add-only and match the calls the client has
+(`station.addFeedback`, `bookmark.addSongBookmark`). A second press logs that
+the song is already loved or bookmarked and sends no API call. Removed the
+false "Unloved" / "Removed bookmark" paths. Tests:
+`loveTrack_affectsOnlyTheGivenTrack_andIsAddOnly` and
+`bookmarkTrack_isAddOnly_andKeepsLocalState`.
+
 **Verification:** Unit tests for add and remove paths assert both the local
 set and the API call.
 
@@ -180,6 +193,11 @@ or show an ANR. This needs a device test to confirm.
 (including `intent == null`) or return `START_NOT_STICKY` and let the explicit
 `ACTION_START` path start playback again. If nothing is playing, stop the
 service instead of staying alive.
+
+**Result:** `onStartCommand()` now calls `startForegroundNotification()` for
+every start and returns `START_NOT_STICKY`. A process kill no longer restarts
+the service with a null intent. Test:
+`nullIntentRestart_doesNotCrash_andIsNotSticky`.
 
 **Verification:** Kill the process during playback on a device or emulator.
 Confirm there is no crash and the notification returns or the service stops.
