@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.aistudio.pianobar.kxuvzq.AppStrings
+import com.aistudio.pianobar.kxuvzq.R
 import java.util.concurrent.Executor
 
 /**
@@ -69,7 +71,7 @@ class AudioFocusCoordinator(
                         shouldAutoResumeOnFocusGain = false
                         isDucked = false
                         onCallModeDetected(mode)
-                        onPauseRequired("Active call/communication audio detected (mode=$mode).", false)
+                        onPauseRequired(AppStrings.get(R.string.reason_call_audio_detected, mode), false)
                     }
                 }
                 audioManager.addOnModeChangedListener(mainExecutor, listener)
@@ -234,7 +236,7 @@ class AudioFocusCoordinator(
                 shouldAutoResumeOnFocusGain = false
                 interruptedByCall = false
                 abandonFocus()
-                onPauseRequired("Audio focus lost permanently.", true)
+                onPauseRequired(AppStrings.get(R.string.reason_audio_focus_lost), true)
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -251,11 +253,10 @@ class AudioFocusCoordinator(
                 }
                 if (wasActive || callActive) {
                     onPauseRequired(
-                        if (callActive) {
-                            "Audio focus lost for active call."
-                        } else {
-                            "Audio focus lost transiently."
-                        },
+                        AppStrings.get(
+                            if (callActive) R.string.reason_audio_focus_lost_call
+                            else R.string.reason_audio_focus_lost_transient
+                        ),
                         false
                     )
                 }
@@ -266,7 +267,7 @@ class AudioFocusCoordinator(
                     hasAudioFocus = false
                     interruptedByCall = true
                     shouldAutoResumeOnFocusGain = false
-                    onPauseRequired("Call audio active during duck request.", false)
+                    onPauseRequired(AppStrings.get(R.string.reason_call_audio_duck), false)
                 } else {
                     isDucked = true
                     onDuckChanged(true)

@@ -1,6 +1,8 @@
 package com.aistudio.pianobar.kxuvzq.pandora
 
 import android.util.Log
+import com.aistudio.pianobar.kxuvzq.AppStrings
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.DEFAULT_AUDIO_BITRATE
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
@@ -174,8 +176,12 @@ class PandoraApiClient(
                 return@withContext PandoraAuthResult.Error(partnerError)
             }
 
-            val pToken = partnerAuthToken ?: return@withContext PandoraAuthResult.Error("Missing partner token")
-            val pId = partnerId ?: return@withContext PandoraAuthResult.Error("Missing partner ID")
+            val pToken = partnerAuthToken ?: return@withContext PandoraAuthResult.Error(
+                AppStrings.get(R.string.auth_error_missing_partner_token)
+            )
+            val pId = partnerId ?: return@withContext PandoraAuthResult.Error(
+                AppStrings.get(R.string.auth_error_missing_partner_id)
+            )
 
             // Step 1: auth.userLogin (libpiano request.c: case PIANO_REQUEST_LOGIN, step 1)
             val userPayload = JSONObject().apply {
@@ -195,19 +201,19 @@ class PandoraApiClient(
             )
 
             if (code !in 200..299) {
-                return@withContext PandoraAuthResult.Error("Pandora server HTTP $code")
+                return@withContext PandoraAuthResult.Error(AppStrings.get(R.string.auth_error_http, code))
             }
 
             val json = JSONObject(respBody)
             val stat = json.optString("stat", "fail")
             if (stat != "ok") {
                 val errorCode = json.optInt("code", -1)
-                val serverMsg = json.optString("message", "Authentication rejected")
+                val serverMsg = json.optString("message", AppStrings.get(R.string.auth_error_rejected))
                 // libpiano response.c: step 1 error 1002 is remapped to PIANO_RET_INVALID_LOGIN ("Invalid username and/or password.")
                 val message = if (errorCode == 1002) {
-                    "Invalid username and/or password (Code 1002)"
+                    AppStrings.get(R.string.auth_error_code, AppStrings.get(R.string.auth_error_invalid_login), 1002)
                 } else {
-                    "$serverMsg (Code $errorCode)"
+                    AppStrings.get(R.string.auth_error_code, serverMsg, errorCode)
                 }
                 return@withContext PandoraAuthResult.Error(message, errorCode)
             }
@@ -231,7 +237,7 @@ class PandoraApiClient(
             )
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error in login flow", e)
-            PandoraAuthResult.Error(e.message ?: "Network error connecting to Pandora tuner")
+            PandoraAuthResult.Error(e.message ?: AppStrings.get(R.string.auth_error_network))
         }
     }
 
@@ -247,12 +253,12 @@ class PandoraApiClient(
         val localRealTimestamp = System.currentTimeMillis() / 1000L
         val (code, respBody) = postText("auth.partnerLogin", "", partnerJson)
         if (code !in 200..299) {
-            return "Partner handshake rejected with HTTP $code"
+            return AppStrings.get(R.string.auth_error_partner_http, code)
         }
 
         val json = JSONObject(respBody)
         if (json.optString("stat") != "ok") {
-            return json.optString("message", "Partner handshake failed")
+            return json.optString("message", AppStrings.get(R.string.auth_error_partner_failed))
         }
 
         val resultObj = json.getJSONObject("result")
@@ -392,13 +398,17 @@ class PandoraApiClient(
     private fun parseStation(stObj: JSONObject, fallbackIndex: Int = 0): Station {
         val stId = stObj.optString("stationId", "station_$fallbackIndex")
         val stToken = stObj.optString("stationToken", stId)
-        val stName = stObj.optString("stationName", "Station $fallbackIndex")
+        val stName = stObj.optString("stationName", AppStrings.get(R.string.station_name_fallback, fallbackIndex))
         val isQuickMix = stObj.optBoolean("isQuickMix", false)
         return Station(
             id = stToken,
             name = stName,
-            description = "Pandora Station: $stName",
-            genre = if (isQuickMix) "QuickMix" else "Pandora Radio",
+            description = AppStrings.get(R.string.station_description_fallback, stName),
+            genre = if (isQuickMix) {
+                AppStrings.get(R.string.station_quickmix_name)
+            } else {
+                AppStrings.get(R.string.pandora_radio_default)
+            },
             isQuickMix = isQuickMix,
             isCustom = !isQuickMix,
             defaultTracks = emptyList()
@@ -483,8 +493,8 @@ class PandoraApiClient(
             val songTitle = item.optString("songName", "")
             if (songTitle.isBlank()) continue
 
-            val artistName = item.optString("artistName", "Unknown Artist")
-            val albumName = item.optString("albumName", "Pandora Radio")
+            val artistName = item.optString("artistName", AppStrings.get(R.string.artist_name_fallback))
+            val albumName = item.optString("albumName", AppStrings.get(R.string.pandora_radio_default))
             val artUrl = item.optString("albumArtUrl", "")
             val trackToken = item.optString("trackToken", "track_$i")
             val songDuration = item.optLong("songDuration", 180L) * 1000L
@@ -610,12 +620,12 @@ class PandoraApiClient(
 
         // Format identically to libpiano response.c:
         // "We're playing this track because it features trait1, trait2 and trait3."
-        val sb = StringBuilder("We're playing this track because it features ")
+        val sb = StringBuilder(AppStrings.get(R.string.explain_prefix))
         for (i in traits.indices) {
             sb.append(traits[i])
             when {
-                i < traits.size - 2 -> sb.append(", ")
-                i == traits.size - 2 -> sb.append(" and ")
+                i < traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_separator))
+                i == traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_last_separator))
                 else -> sb.append(".")
             }
         }

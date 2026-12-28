@@ -36,7 +36,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
 | ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | done |
-| UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
+| UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | done |
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
 | UI-3 | UI | Formatting and indentation drift in large composables | Low | done |
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | done |
@@ -568,7 +568,7 @@ methods.
 ### UI-1: Most visible UI text and content descriptions are hard-coded English
 
 **Priority:** Medium
-**Status:** in progress
+**Status:** done
 **Evidence:** `strings.xml` has 29 strings. The UI has dozens of hard-coded
 labels (for example `"Settings"`, `"Pandora Stations"`, `"Song History"`,
 `"Sleep Timer"`, `"Sign Out"`) and 22 `contentDescription = "..."` literals
@@ -587,10 +587,9 @@ translated content descriptions.
 check to stop new literals in `Text(...)` and `contentDescription`. Keep
 existing English text the same so UI tests still match.
 
-**Result (partial):** Terminal view strings now come from `strings.xml`. The terminal station/song/time lines use original pianobar's default format values (`Station "%n" (%i)`, `"%t" by "%a" on "%l"`, `%s%r/%t`, ` <3`/` </3` icons). Other UI text, content descriptions, and manager log messages are still hard-coded.
+**Result:** Terminal view, Compose UI, content descriptions, notification labels, widget text, AI Slop theme text, theme names/captions, API errors, preferences errors, and player manager log/error messages now come from `strings.xml`. English text is unchanged. `AppStrings` provides app-context string lookup for non-Compose code. Added `HardcodedStringsTest` to fail on new visible literals in `Text(...)`, `text =`, `contentDescription =`, notification setters, and layout XML.
 
-**Verification:** `grep` finds no `Text("` or `contentDescription = "` in
-`app/src/main/java` outside test-only previews. All UI tests still pass.
+**Verification:** `:app:assembleDebug` passes. `:app:testDebugUnitTest` passes (148 tests), including the new `HardcodedStringsTest`.
 
 ---
 

@@ -55,7 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -100,6 +102,7 @@ fun PianobarScreen(
     playerManager: PianobarPlayerManager = PianobarPlayerManager.getInstance()
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val state by playerManager.state.collectAsState()
     val stations by playerManager.stations.collectAsState()
@@ -201,7 +204,7 @@ fun PianobarScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = ">_",
+                                    text = stringResource(R.string.terminal_prompt_icon),
                                     style = if (isSlop) {
                                         TextStyle(
                                             brush = AiSlopGradients.textBrush,
@@ -223,7 +226,7 @@ fun PianobarScreen(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "pianobar",
+                                        text = stringResource(R.string.brand_pianobar),
                                         style = if (isSlop) {
                                             TextStyle(
                                                 brush = AiSlopGradients.textBrush,
@@ -243,7 +246,7 @@ fun PianobarScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isSlop) "✨ AI PRO" else "CLI",
+                                        text = stringResource(if (isSlop) R.string.header_badge_slop else R.string.header_badge_cli),
                                         color = if (isSlop) PianoCyan else PianoGreen,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
@@ -251,7 +254,7 @@ fun PianobarScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (isSlop) "Autonomous Audio Cloud ✨" else "Pandora Radio Client",
+                                    text = stringResource(if (isSlop) R.string.header_subtitle_slop else R.string.app_subtitle),
                                     fontFamily = BodyFontFamily,
                                     color = TextSecondary,
                                     fontSize = 11.sp
@@ -276,12 +279,12 @@ fun PianobarScreen(
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_icon_terminal),
-                                    contentDescription = "CLI Toggle",
+                                    contentDescription = stringResource(R.string.cd_cli_toggle),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (state.isCliMode) "M3 UI" else "Terminal",
+                                    text = stringResource(if (state.isCliMode) R.string.mode_toggle_material else R.string.mode_toggle_terminal),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -301,7 +304,7 @@ fun PianobarScreen(
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_icon_history),
-                                    contentDescription = "History",
+                                    contentDescription = stringResource(R.string.cd_history),
                                     tint = TextSecondary
                                 )
                             }
@@ -314,7 +317,7 @@ fun PianobarScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Settings,
-                                    contentDescription = "Settings",
+                                    contentDescription = stringResource(R.string.cd_settings),
                                     tint = TextSecondary
                                 )
                             }
@@ -461,7 +464,7 @@ fun PianobarScreen(
                                     if (!snoozedTitle.isNullOrBlank()) {
                                         Toast.makeText(
                                             context,
-                                            "Snoozed \"$snoozedTitle\" for 30 days",
+                                            resources.getString(R.string.toast_snoozed, snoozedTitle),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -527,9 +530,9 @@ fun PianobarScreen(
                 onDismiss = { showSettingsSheet = false },
                 onShowSavedToast = {
                     val msg = if (state.isUserLoggedIn) {
-                        "Connected to Pandora as ${state.userEmail}"
+                        resources.getString(R.string.toast_connected, state.userEmail)
                     } else {
-                        "Pianobar settings saved"
+                        resources.getString(R.string.toast_settings_saved)
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -540,7 +543,7 @@ fun PianobarScreen(
         if (showExplainDialog) {
             ExplainSongDialog(
                 track = state.currentTrack,
-                stationName = state.currentStation?.name ?: "QuickMix",
+                stationName = state.currentStation?.name ?: stringResource(R.string.station_quickmix_name),
                 isLoading = state.isExplaining,
                 errorMessage = state.explainError,
                 onRetry = { playerManager.requestExplanation() },

@@ -163,14 +163,14 @@ fun SettingsSheet(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.settings_title),
                         fontFamily = DisplayFontFamily,
                         color = TextPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Pandora protocol & streaming configuration",
+                        text = stringResource(R.string.settings_subtitle),
                         fontFamily = BodyFontFamily,
                         color = TextSecondary,
                         fontSize = 12.sp
@@ -207,7 +207,7 @@ fun SettingsSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (state.isUserLoggedIn) "Pandora Account Active" else "Not Signed In",
+                                text = stringResource(if (state.isUserLoggedIn) R.string.account_active else R.string.account_not_signed_in),
                                 color = if (state.isUserLoggedIn) PianoGreen else TextSecondary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -231,7 +231,7 @@ fun SettingsSheet(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Sign Out", fontSize = 12.sp)
+                                Text(stringResource(R.string.action_sign_out), fontSize = 12.sp)
                             }
                         }
                     }
@@ -239,7 +239,7 @@ fun SettingsSheet(
                     if (state.isUserLoggedIn) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Logged in as: ${state.userEmail}",
+                            text = stringResource(R.string.account_logged_in_as, state.userEmail),
                             color = PianoCyan,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -247,7 +247,7 @@ fun SettingsSheet(
                     } else {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Sign in below to sync your personalized stations and playlists from Pandora.",
+                            text = stringResource(R.string.account_sign_in_prompt),
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
@@ -267,13 +267,13 @@ fun SettingsSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Pandora Account Credentials",
+                        text = stringResource(R.string.credentials_title),
                         color = PianoCyan,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Enter your Pandora email/username and password. Credentials are securely stored on your device.",
+                        text = stringResource(R.string.credentials_desc),
                         color = TextSecondary,
                         fontSize = 12.sp
                     )
@@ -284,8 +284,8 @@ fun SettingsSheet(
                     OutlinedTextField(
                         value = pandoraUser,
                         onValueChange = { pandoraUser = it },
-                        label = { Text("Pandora Email / Username") },
-                        placeholder = { Text("e.g. user@example.com") },
+                        label = { Text(stringResource(R.string.credentials_email_label)) },
+                        placeholder = { Text(stringResource(R.string.credentials_email_placeholder)) },
                         leadingIcon = {
                             Icon(Icons.Default.Person, contentDescription = null, tint = TextSecondary)
                         },
@@ -310,8 +310,8 @@ fun SettingsSheet(
                     OutlinedTextField(
                         value = pandoraPass,
                         onValueChange = { pandoraPass = it },
-                        label = { Text("Password or Auth Token") },
-                        placeholder = { Text("Enter account password") },
+                        label = { Text(stringResource(R.string.credentials_password_label)) },
+                        placeholder = { Text(stringResource(R.string.credentials_password_placeholder)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_icon_key),
@@ -323,7 +323,9 @@ fun SettingsSheet(
                             val icon = ImageVector.vectorResource(
                                 if (passwordVisible) R.drawable.ic_icon_visibility else R.drawable.ic_icon_visibility_off
                             )
-                            val description = if (passwordVisible) "Hide password" else "Show password"
+                            val description = stringResource(
+                                if (passwordVisible) R.string.login_password_hide else R.string.login_password_show
+                            )
                             IconButton(
                                 onClick = { passwordVisible = !passwordVisible },
                                 modifier = Modifier.testTag("toggle_password_visibility_btn")
@@ -363,13 +365,13 @@ fun SettingsSheet(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_icon_security),
-                            contentDescription = "Hardware Security",
+                            contentDescription = stringResource(R.string.cd_hardware_security),
                             tint = PianoGreen,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Encrypted with Android Keystore (AES-256-GCM)",
+                            text = stringResource(R.string.credentials_encryption_note),
                             color = PianoGreen,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -390,7 +392,7 @@ fun SettingsSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Playback & Stream Quality",
+                        text = stringResource(R.string.playback_quality_title),
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
@@ -405,16 +407,15 @@ fun SettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "High Quality Audio (AAC 192 kbps)",
+                                stringResource(R.string.playback_quality_label),
                                 color = if (state.isSubscriber) TextPrimary else TextSecondary,
                                 fontSize = 14.sp
                             )
                             Text(
-                                if (state.isSubscriber) {
-                                    "Pandora Plus/Premium high bitrate audio streaming"
-                                } else {
-                                    "Requires Pandora Plus or Premium. Free accounts use standard quality."
-                                },
+                                stringResource(
+                                    if (state.isSubscriber) R.string.playback_quality_desc_subscriber
+                                    else R.string.playback_quality_desc_free
+                                ),
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
@@ -515,7 +516,7 @@ fun SettingsSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Appearance",
+                        text = stringResource(R.string.appearance_title),
                         fontFamily = DisplayFontFamily,
                         color = TextPrimary,
                         fontSize = 16.sp,
@@ -523,7 +524,7 @@ fun SettingsSheet(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Curated palette & typography · applies everywhere instantly",
+                        text = stringResource(R.string.appearance_subtitle),
                         fontFamily = BodyFontFamily,
                         color = TextSecondary,
                         fontSize = 12.sp
@@ -568,7 +569,7 @@ fun SettingsSheet(
                     ) {
                         Column {
                             Text(
-                                text = "Sleep Timer",
+                                text = stringResource(R.string.sleep_timer_title),
                                 color = if (state.isSleepTimerActive) PianoCyan else TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -577,9 +578,12 @@ fun SettingsSheet(
                                 text = if (state.isSleepTimerActive) {
                                     val remainingMins = state.sleepTimerRemainingSeconds / 60
                                     val remainingSecs = state.sleepTimerRemainingSeconds % 60
-                                    String.format(java.util.Locale.US, "Stopping in %02d:%02d", remainingMins, remainingSecs)
+                                    stringResource(
+                                        R.string.sleep_timer_stopping,
+                                        String.format(java.util.Locale.US, "%02d:%02d", remainingMins, remainingSecs)
+                                    )
                                 } else {
-                                    "Automatically stop playback after set duration"
+                                    stringResource(R.string.sleep_timer_desc)
                                 },
                                 color = if (state.isSleepTimerActive) PianoCyan else TextSecondary,
                                 fontSize = 12.sp,
@@ -593,7 +597,7 @@ fun SettingsSheet(
                                 shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = PianoRed)
                             ) {
-                                Text("Cancel", fontSize = 12.sp)
+                                Text(stringResource(R.string.action_cancel), fontSize = 12.sp)
                             }
                         }
                     }
@@ -622,7 +626,7 @@ fun SettingsSheet(
                                 )
                             ) {
                                 Text(
-                                    text = "${minutes}m",
+                                    text = stringResource(R.string.sleep_timer_preset_minutes, minutes),
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -644,29 +648,29 @@ fun SettingsSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Pianobar CLI Shortcuts Reference",
+                        text = stringResource(R.string.shortcuts_title),
                         color = PianoGreen,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     val shortcuts = listOf(
-                        "p" to "Play or pause current song",
-                        "n" to "Skip to next song",
-                        "+" to "Love song (thumbs up)",
-                        "-" to "Ban song (thumbs down)",
-                        "t" to "Tired of song (snooze 1 month)",
-                        "b" to "Bookmark song or artist",
-                        "e" to "Explain why song is playing (Music Genome)",
-                        "s" to "Select or switch station",
-                        "h" to "Show recent play history",
-                        "sleep" to "Toggle 30m sleep timer (or: sleep <mins>)",
-                        "q" to "Quit playback"
+                        "p" to stringResource(R.string.shortcut_play_pause),
+                        "n" to stringResource(R.string.shortcut_next),
+                        "+" to stringResource(R.string.shortcut_love),
+                        "-" to stringResource(R.string.shortcut_ban),
+                        "t" to stringResource(R.string.shortcut_tired),
+                        "b" to stringResource(R.string.shortcut_bookmark),
+                        "e" to stringResource(R.string.shortcut_explain),
+                        "s" to stringResource(R.string.shortcut_stations),
+                        "h" to stringResource(R.string.shortcut_history),
+                        "sleep" to stringResource(R.string.shortcut_sleep),
+                        "q" to stringResource(R.string.shortcut_quit)
                     )
                     shortcuts.forEach { (cmd, desc) ->
                         Row(modifier = Modifier.padding(vertical = 2.dp)) {
                             Text(
-                                text = "[$cmd] ",
+                                text = stringResource(R.string.shortcut_cmd_format, cmd),
                                 fontFamily = MonoFontFamily,
                                 color = PianoGreen,
                                 fontSize = 12.sp,
@@ -708,7 +712,9 @@ fun SettingsSheet(
             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (pandoraUser.isNotBlank()) "Save & Connect Account" else "Save Settings",
+                text = stringResource(
+                    if (pandoraUser.isNotBlank()) R.string.save_connect_account else R.string.save_settings
+                ),
                 fontWeight = FontWeight.Bold
             )
         }
@@ -726,6 +732,9 @@ private fun ThemeSwatch(
 ) {
     val isSlopSwatch = palette.id == AiSlopPalette.id
     val specimenFont = displayFontFor(palette.typographyStyle)
+    val themeName = stringResource(themeNameRes(palette.id))
+    val themeCaption = stringResource(themeCaptionRes(palette.id))
+    val themeDescription = stringResource(R.string.theme_cd_format, themeName, themeCaption)
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -733,7 +742,7 @@ private fun ThemeSwatch(
             .height(86.dp)
             .tvFocusHighlight(shape = RoundedCornerShape(12.dp), scaleOnFocus = 1.04f)
             .testTag("theme_option_${palette.id}")
-            .semantics { contentDescription = "${palette.name}: ${palette.caption}" },
+            .semantics { contentDescription = themeDescription },
         shape = RoundedCornerShape(12.dp),
         color = if (selected) palette.surfaceElevated else palette.surface,
         contentColor = palette.textPrimary,
@@ -768,7 +777,7 @@ private fun ThemeSwatch(
                         }
                 }
                 Text(
-                    text = "Aa",
+                    text = stringResource(R.string.theme_swatch_sample),
                     fontFamily = specimenFont,
                     color = palette.accent,
                     fontSize = 13.sp,
@@ -777,7 +786,11 @@ private fun ThemeSwatch(
             }
             Column {
                 Text(
-                    text = if (isSlopSwatch) "✨ ${palette.name}" else palette.name,
+                    text = if (isSlopSwatch) {
+                        stringResource(R.string.theme_ai_slop_name_prefixed, themeName)
+                    } else {
+                        themeName
+                    },
                     fontFamily = specimenFont,
                     color = if (selected) palette.accent else palette.textPrimary,
                     fontSize = 12.5.sp,
@@ -785,7 +798,7 @@ private fun ThemeSwatch(
                     maxLines = 1
                 )
                 Text(
-                    text = palette.caption.substringBefore(" ·"),
+                    text = themeCaption.substringBefore(" ·"),
                     color = palette.textSecondary,
                     fontSize = 10.sp,
                     maxLines = 1
@@ -793,4 +806,22 @@ private fun ThemeSwatch(
             }
         }
     }
+}
+
+private fun themeNameRes(themeId: String): Int = when (themeId) {
+    "amber-crt" -> R.string.theme_amber_crt_name
+    "ice" -> R.string.theme_ice_name
+    "solarized" -> R.string.theme_solarized_name
+    "newsprint" -> R.string.theme_newsprint_name
+    "ai-slop" -> R.string.theme_ai_slop_name
+    else -> R.string.theme_midnight_name
+}
+
+private fun themeCaptionRes(themeId: String): Int = when (themeId) {
+    "amber-crt" -> R.string.theme_amber_crt_caption
+    "ice" -> R.string.theme_ice_caption
+    "solarized" -> R.string.theme_solarized_caption
+    "newsprint" -> R.string.theme_newsprint_caption
+    "ai-slop" -> R.string.theme_ai_slop_caption
+    else -> R.string.theme_midnight_caption
 }
