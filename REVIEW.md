@@ -42,7 +42,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | done |
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
-| BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | open |
+| BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | done |
 | CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | in progress |
 | CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | done |
 | CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | done |
@@ -52,7 +52,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | REPO-1 | Repo | No LICENSE, no `.editorconfig`, no formatter or static-analysis config | Medium | in progress |
 | DOC-1 | Docs | README "Building from Source" skips prerequisites and uses `gradle` | Low | done |
 | DOC-2 | Docs | TRUST_AUDIT "Remaining lint" section does not match the current tree | Low | done |
-| DOC-3 | Docs | `metadata.json` and `.env.example` advertise Gemini, which the app never uses | Low | open |
+| DOC-3 | Docs | `metadata.json` and `.env.example` advertise Gemini, which the app never uses | Low | done |
 
 ---
 
@@ -702,7 +702,7 @@ can be removed or relaxed in a later change.
 ### BUILD-3: Remove legacy AI Studio constraints and pins
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** AI Studio publish is abandoned (2026-12-27, see Constraints), but
 these pieces remain: the Gradle 9.3.1 / AGP 9.1.x pins in `renovate.json`, the
 `pin-guard` CI job and `scripts/verify-ai-studio-pins.sh`, the AI Studio
@@ -721,6 +721,8 @@ the `secrets`/`google-services` plugins, and the AI Studio signing comments
 can go, and keep only what the local and CI builds need. Keep GitHub Releases
 signing with the three repository secrets. Keep `com.aistudio.pianobar.kxuvzq`
 as the application ID so existing installs can update.
+
+**Result:** Removed the `secrets` and `google-services` plugins, the AI Studio signing comments, the `pin-guard` job, `scripts/verify-ai-studio-pins.sh`, the AGP/Gradle Renovate pins, `metadata.json`, `.env.example`, and the AI Studio wording in docs. GitHub Releases signing is unchanged. `com.aistudio.pianobar.kxuvzq` stays as the application ID.
 
 **Verification:** `./gradlew :app:assembleDebug :app:assembleRelease
 :app:testDebugUnitTest :app:lintRelease` passes. CI passes. No AI Studio
@@ -958,7 +960,7 @@ lint run.
 ### DOC-3: `metadata.json` and `.env.example` advertise Gemini, which the app never uses
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `metadata.json` lists
 `"majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]`.
 `.env.example` is the AI Studio Gemini key template. No source file calls
@@ -974,6 +976,8 @@ Remove the Gemini capability from `metadata.json` (or delete the file if
 AI Studio editing does not need it) and remove or rewrite `.env.example` so it
 does not advertise Gemini. Check whether the `secrets`/`google-services`
 plugins can be removed too.
+
+**Result:** Deleted `metadata.json` and `.env.example`. Removed the `secrets` and `google-services` plugins and their catalog entries.
 
 **Verification:** `metadata.json` matches the app's real capabilities, or the
 README explains the exception.

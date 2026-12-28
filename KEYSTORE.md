@@ -116,5 +116,4 @@ On GitHub: open the repository, then go to **Settings** → **Secrets and variab
 
 - Keep a safe backup of the `.jks` file and both passwords. If you lose the key, you cannot push updates to phones that have the app installed.
 - Do not commit the `.jks` file or its password to the repo.
-- AI Studio publish is abandoned as of 2026-12-27. If you installed an AI Studio build in the past, it has the AI Studio key. If you publish with a different key, that phone must uninstall the app one time.
 - To check the setup, push a `v*` tag and look for `Using release keystore from repository secrets.` in the workflow log. Then download the APK to confirm.
