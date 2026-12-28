@@ -29,15 +29,6 @@
       "groupSlug": "jetpack-compose"
     },
     {
-      "description": "Group AndroidX Lifecycle libraries together",
-      "matchManagers": ["gradle"],
-      "matchPackageNames": [
-        "/^androidx\\.lifecycle:/"
-      ],
-      "groupName": "AndroidX Lifecycle",
-      "groupSlug": "androidx-lifecycle"
-    },
-    {
       "description": "Group Kotlinx Coroutines libraries together",
       "matchManagers": ["gradle"],
       "matchPackageNames": [

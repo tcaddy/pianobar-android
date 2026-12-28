@@ -40,7 +40,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
 | UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | done |
-| BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | open |
+| BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | done |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
 | BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | done |
 | CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | in progress |
@@ -650,7 +650,7 @@ widget subtext match.
 ### BUILD-1: Unused dependencies and unused Compose preview dependency
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `app/build.gradle.kts` declares
 `androidx.lifecycle.runtime.compose`, `androidx.lifecycle.runtime.ktx`,
 `androidx.lifecycle.viewmodel.compose`, and
@@ -670,6 +670,13 @@ Consider moving `MainActivity` to `ComponentActivity` with a Material3 theme so
 `appcompat` can go too. Check whether the `secrets`/`google-services` plugins
 and the signing config comments are still needed once the build passes without
 them.
+
+**Result:** Removed the unused `lifecycle-runtime-compose`,
+`lifecycle-runtime-ktx`, `lifecycle-viewmodel-compose`, `ui-tooling-preview`,
+and debug `ui-tooling` dependencies, their catalog entries, and the dead
+AndroidX Lifecycle Renovate rule. Kept `androidx.appcompat` because
+`MediaRouteButton.showDialog()` needs a `FragmentActivity` and `mediarouter`
+already pulls `appcompat` in at runtime.
 
 **Verification:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes
 and lint reports no unused dependency warnings.
