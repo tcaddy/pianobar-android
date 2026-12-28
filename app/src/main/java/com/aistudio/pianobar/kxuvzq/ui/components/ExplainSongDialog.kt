@@ -1,5 +1,6 @@
 package com.aistudio.pianobar.kxuvzq.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -232,7 +233,7 @@ fun ExplainSongDialog(
                                             containerColor = PianoSurfaceElevated,
                                             contentColor = PianoCyan
                                         ),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, PianoSurfaceBorder),
+                                        border = BorderStroke(1.dp, PianoSurfaceBorder),
                                         shape = RoundedCornerShape(6.dp),
                                         modifier = Modifier
                                             .tvFocusHighlight(shape = RoundedCornerShape(6.dp))
@@ -267,7 +268,7 @@ fun ExplainSongDialog(
                         containerColor = PianoSurfaceElevated,
                         contentColor = TextPrimary
                     ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PianoSurfaceBorder),
+                    border = BorderStroke(1.dp, PianoSurfaceBorder),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Close", fontWeight = FontWeight.SemiBold)

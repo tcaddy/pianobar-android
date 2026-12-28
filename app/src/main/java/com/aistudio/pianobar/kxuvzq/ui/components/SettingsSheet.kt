@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -737,12 +738,12 @@ private fun ThemeSwatch(
         color = if (selected) palette.surfaceElevated else palette.surface,
         contentColor = palette.textPrimary,
         border = when {
-            isSlopSwatch -> androidx.compose.foundation.BorderStroke(
+            isSlopSwatch -> BorderStroke(
                 width = if (selected) 2.dp else 1.2.dp,
                 brush = AiSlopGradients.borderBrush
             )
-            selected -> androidx.compose.foundation.BorderStroke(2.dp, palette.accent)
-            else -> androidx.compose.foundation.BorderStroke(1.dp, palette.border)
+            selected -> BorderStroke(2.dp, palette.accent)
+            else -> BorderStroke(1.dp, palette.border)
         }
     ) {
         Column(

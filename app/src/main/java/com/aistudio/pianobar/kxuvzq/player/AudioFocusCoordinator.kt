@@ -6,6 +6,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
+import java.util.concurrent.Executor
 
 /**
  * Coordinates Android Audio Focus and permissionless active-call detection so music never
@@ -13,7 +15,7 @@ import android.util.Log
  */
 class AudioFocusCoordinator(
     private val audioManager: AudioManager,
-    private val mainExecutor: java.util.concurrent.Executor,
+    private val mainExecutor: Executor,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val isPlaybackActiveOrBuffering: () -> Boolean = { true },
     private val onPauseRequired: (reason: String, permanent: Boolean) -> Unit,
@@ -50,7 +52,7 @@ class AudioFocusCoordinator(
         onCallModeDetected: (mode: Int) -> Unit = {}
     ) : this(
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
-        mainExecutor = androidx.core.content.ContextCompat.getMainExecutor(context),
+        mainExecutor = ContextCompat.getMainExecutor(context),
         isPlaybackActiveOrBuffering = isPlaybackActiveOrBuffering,
         onPauseRequired = onPauseRequired,
         onDuckChanged = onDuckChanged,

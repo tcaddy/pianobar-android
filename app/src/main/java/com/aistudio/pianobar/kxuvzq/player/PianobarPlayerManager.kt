@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.util.Log
 import com.aistudio.pianobar.kxuvzq.cast.CastSdkTransport
 import com.aistudio.pianobar.kxuvzq.cast.CastTransport
+import com.aistudio.pianobar.kxuvzq.data.PianobarPreferences
 import com.aistudio.pianobar.kxuvzq.data.StationRepository
 import com.aistudio.pianobar.kxuvzq.model.LogType
 import com.aistudio.pianobar.kxuvzq.model.PianobarLog
@@ -12,6 +13,10 @@ import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.PlaylistCachePolicy
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
+import com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient
+import com.aistudio.pianobar.kxuvzq.pandora.PandoraAuthResult
+import com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService
+import com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +37,8 @@ import java.util.Date
 import java.util.Locale
 
 class PianobarPlayerManager internal constructor(
-    private val pandoraApiClient: com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient =
-        com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient(),
+    private val pandoraApiClient: PandoraApiClient =
+        PandoraApiClient(),
     private val engineFactory: () -> PlaybackEngine = { AndroidPlaybackEngine() },
     private val stallTimeoutMs: Long = STREAM_TIMEOUT_MS,
     private val endOfTrackStallMs: Long = END_OF_TRACK_STALL_MS,
@@ -55,7 +60,7 @@ class PianobarPlayerManager internal constructor(
     private var recoveryJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var appContext: Context? = null
-    private var preferences: com.aistudio.pianobar.kxuvzq.data.PianobarPreferences? = null
+    private var preferences: PianobarPreferences? = null
 
     private val _stations = MutableStateFlow<List<Station>>(StationRepository.defaultStations)
     val stations: StateFlow<List<Station>> = _stations.asStateFlow()
@@ -180,8 +185,8 @@ class PianobarPlayerManager internal constructor(
         startWhenPreparedForAttempt = true
         isCurrentPlayerPrepared = false
 
-        if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
-            appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+        if (!PianobarPlaybackService.isRunning) {
+            appContext?.let { PianobarPlaybackService.start(it) }
         }
         _state.update {
             it.copy(
@@ -211,7 +216,7 @@ class PianobarPlayerManager internal constructor(
     fun initialize(context: Context) {
         if (appContext == null) {
             appContext = context.applicationContext
-            val prefs = com.aistudio.pianobar.kxuvzq.data.PianobarPreferences(context.applicationContext)
+            val prefs = PianobarPreferences(context.applicationContext)
             preferences = prefs
 
             if (audioFocusCoordinator == null) {
@@ -363,7 +368,7 @@ class PianobarPlayerManager internal constructor(
         val currentState = _state.value
         onStateChanged?.invoke(currentState)
         appContext?.let {
-            com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider.updateIfStateChanged(it, currentState)
+            PianobarWidgetProvider.updateIfStateChanged(it, currentState)
         }
     }
 
@@ -644,8 +649,8 @@ class PianobarPlayerManager internal constructor(
         startWhenPreparedForAttempt = true
         isCurrentPlayerPrepared = false
 
-        if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
-            appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+        if (!PianobarPlaybackService.isRunning) {
+            appContext?.let { PianobarPlaybackService.start(it) }
         }
         _state.update {
             it.copy(
@@ -1070,8 +1075,8 @@ class PianobarPlayerManager internal constructor(
                         fetchPlaylistAndPlay(station, autoPlay = true)
                     }
                 } else {
-                    if (!com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.isRunning) {
-                        appContext?.let { com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService.start(it) }
+                    if (!PianobarPlaybackService.isRunning) {
+                        appContext?.let { PianobarPlaybackService.start(it) }
                     }
                     player.start()
                     _state.update { it.copy(isPlaying = true, isBuffering = false) }
@@ -1525,7 +1530,7 @@ class PianobarPlayerManager internal constructor(
 
         scope.launch {
             when (val authResult = pandoraApiClient.loginAndFetchStations(trimmedUser, pass.trim())) {
-                is com.aistudio.pianobar.kxuvzq.pandora.PandoraAuthResult.Success -> {
+                is PandoraAuthResult.Success -> {
                     needsInitialLoginSync = false
                     waitingForNetworkRecovery = false
                     networkInvalidatedPlaylist = false
@@ -1557,7 +1562,7 @@ class PianobarPlayerManager internal constructor(
                     }
                     _state.update { it.copy(isBuffering = false) }
                 }
-                is com.aistudio.pianobar.kxuvzq.pandora.PandoraAuthResult.Error -> {
+                is PandoraAuthResult.Error -> {
                     if (authResult.code != null) {
                         // Explicit Pandora API auth rejection (e.g. invalid credentials)
                         needsInitialLoginSync = false
@@ -1621,7 +1626,7 @@ class PianobarPlayerManager internal constructor(
         notifyState()
     }
 
-    fun getPreferences(): com.aistudio.pianobar.kxuvzq.data.PianobarPreferences? = preferences
+    fun getPreferences(): PianobarPreferences? = preferences
 
     /** Applies a palette id immediately and remembers it for the next launch. */
     fun setTheme(themeId: String) {
@@ -1703,7 +1708,7 @@ class PianobarPlayerManager internal constructor(
         )
     }
 
-    private fun restoreSleepTimer(prefs: com.aistudio.pianobar.kxuvzq.data.PianobarPreferences) {
+    private fun restoreSleepTimer(prefs: PianobarPreferences) {
         val endAtMs = prefs.sleepTimerEndAtMs
         if (endAtMs <= 0L) return
         val remainingMs = endAtMs - clockMs()
@@ -1910,7 +1915,7 @@ class PianobarPlayerManager internal constructor(
         val DEFAULT_RECOVERY_DELAYS_MS = longArrayOf(5_000L, 15_000L, 30_000L)
 
         internal fun createForTesting(
-            apiClient: com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient,
+            apiClient: PandoraApiClient,
             engineFactory: () -> PlaybackEngine = { AndroidPlaybackEngine() },
             stallTimeoutMs: Long = STREAM_TIMEOUT_MS,
             endOfTrackStallMs: Long = END_OF_TRACK_STALL_MS,
