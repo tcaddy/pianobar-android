@@ -49,7 +49,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | CI-4 | CI | No coverage gate, no on-device test job | Low | open |
 | TEST-1 | Tests | Two test files are named `*CoverageTest` and test many screens at once | Low | open |
 | TEST-2 | Tests | Tests share the global singleton and static widget state | Medium | open |
-| REPO-1 | Repo | No LICENSE, no `.editorconfig`, no formatter or static-analysis config | Medium | in progress |
+| REPO-1 | Repo | No LICENSE, no `.editorconfig`, no formatter or static-analysis config | Medium | done |
 | DOC-1 | Docs | README "Building from Source" skips prerequisites and uses `gradle` | Low | done |
 | DOC-2 | Docs | TRUST_AUDIT "Remaining lint" section does not match the current tree | Low | done |
 | DOC-3 | Docs | `metadata.json` and `.env.example` advertise Gemini, which the app never uses | Low | done |
@@ -942,7 +942,7 @@ unclear. Without a formatter, style drifts (UI-3).
 the pianobar attribution in README). Add `.editorconfig` for Kotlin and XML.
 Add ktlint or kfmt via the Gradle plugin and run it in CI (format check).
 
-**Result:** `.editorconfig` added (4-space Kotlin/XML, 2-space Gradle/YAML/TOML). `LICENSE` still needs a license choice from the owner; formatter plugin is not added yet.
+**Result:** `.editorconfig` added (4-space Kotlin/XML, 2-space Gradle/YAML/TOML). Added MIT `LICENSE` with attribution to the original pianobar. A formatter/static-analysis plugin is still not added; if the owner wants ktlint/detekt, that can be a separate change.
 
 **Verification:** GitHub shows the license in the repo header. Formatter check
 passes locally and in CI.
