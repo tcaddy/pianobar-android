@@ -367,13 +367,13 @@ class PianobarPlayerActionsAndCommandsTest {
 
         // 'h', 's', 'help', 'sleep 5', 'sleep', and unknown command
         manager.executeTerminalCommand("h")
-        assertTrue(manager.state.value.logs.any { it.prefix == "[h]" && it.message.contains("Recent Song History") })
+        assertTrue(manager.logs.value.any { it.prefix == "[h]" && it.message.contains("Recent Song History") })
 
         manager.executeTerminalCommand("s")
-        assertTrue(manager.state.value.logs.any { it.prefix == "[s]" && it.message.contains("Available Stations") })
+        assertTrue(manager.logs.value.any { it.prefix == "[s]" && it.message.contains("Available Stations") })
 
         manager.executeTerminalCommand("help")
-        assertTrue(manager.state.value.logs.any { it.message.contains("Pianobar CLI Commands") })
+        assertTrue(manager.logs.value.any { it.message.contains("Pianobar CLI Commands") })
 
         manager.executeTerminalCommand("sleep 5")
         assertTrue(manager.state.value.isSleepTimerActive)
@@ -390,7 +390,7 @@ class PianobarPlayerActionsAndCommandsTest {
         manager.cancelSleepTimer(notify = false)
 
         manager.executeTerminalCommand("unknown_xyz")
-        assertTrue(manager.state.value.logs.any { it.type == LogType.WARNING && it.message.contains("Unknown command") })
+        assertTrue(manager.logs.value.any { it.type == LogType.WARNING && it.message.contains("Unknown command") })
 
         val deadline = System.currentTimeMillis() + 5_000L
         while (
@@ -438,7 +438,7 @@ class PianobarPlayerActionsAndCommandsTest {
         assertEquals(0L, manager.state.value.sleepTimerRemainingSeconds)
         assertFalse(manager.state.value.isPlaying)
         assertEquals(1, engines[0].pauseCount)
-        assertTrue(manager.state.value.logs.any { it.prefix == "[z]" && it.message.contains("Sleep timer expired") })
+        assertTrue(manager.logs.value.any { it.prefix == "[z]" && it.message.contains("Sleep timer expired") })
         manager.stopPlayback()
     }
 
@@ -544,7 +544,7 @@ class PianobarPlayerActionsAndCommandsTest {
         }
 
         assertEquals("fresh-fetch-1", manager.state.value.currentTrack?.id)
-        assertTrue(manager.state.value.logs.any { it.message.contains("Cached playlist expired") })
+        assertTrue(manager.logs.value.any { it.message.contains("Cached playlist expired") })
         manager.stopPlayback()
     }
 
@@ -758,7 +758,7 @@ class PianobarPlayerActionsAndCommandsTest {
         val manager = createManager(this, apiClient = PandoraApiClient(endpoint))
         manager.saveAndLoginAccount("empty@example.com", "secret", highQuality = true)
         awaitCondition {
-            manager.state.value.logs.any { it.message.contains("No stations found") }
+            manager.logs.value.any { it.message.contains("No stations found") }
         }
         assertTrue(manager.state.value.isUserLoggedIn)
         assertTrue(manager.stations.value.isEmpty())

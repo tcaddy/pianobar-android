@@ -67,11 +67,15 @@ import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalText
 import androidx.compose.ui.text.TextStyle
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalWarn
 import com.aistudio.pianobar.kxuvzq.ui.theme.isAiSlopTheme
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
 fun CliTerminalView(
     state: PlayerState,
+    logs: List<PianobarLog>,
+    currentPositionMs: Long,
     onExecuteCommand: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -79,13 +83,13 @@ fun CliTerminalView(
     val listState = rememberLazyListState()
 
     // Auto-scroll on new logs
-    LaunchedEffect(state.logs.size) {
-        if (state.logs.isNotEmpty()) {
-            listState.animateScrollToItem(state.logs.size - 1)
+    LaunchedEffect(logs.size) {
+        if (logs.isNotEmpty()) {
+            listState.animateScrollToItem(logs.size - 1)
         }
     }
 
-    val currentSeconds = state.currentPositionMs / 1000
+    val currentSeconds = currentPositionMs / 1000
     val totalSeconds = state.durationMs / 1000
     val timeFormatted = String.format(
         Locale.US,
@@ -275,10 +279,10 @@ fun CliTerminalView(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
-                    count = state.logs.size,
-                    key = { index -> "${state.logs[index].id}_$index" }
+                    count = logs.size,
+                    key = { index -> "${logs[index].id}_$index" }
                 ) { index ->
-                    val log = state.logs[index]
+                    val log = logs[index]
                     LogLineItem(log = log)
                 }
             }
@@ -382,13 +386,17 @@ private fun LogLineItem(log: PianobarLog) {
         LogType.COMMAND -> TerminalInfo
     }
 
+    val time = remember(log.timestampMs) {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(log.timestampMs))
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 1.5.dp)
     ) {
         Text(
-            text = "${log.timeFormatted} ",
+            text = "$time ",
             fontFamily = MonoFontFamily,
             fontSize = 11.sp,
             color = TerminalMuted

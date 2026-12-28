@@ -330,7 +330,7 @@ class PlaybackStallRecoveryTest {
 
         assertEquals("t2", manager.state.value.currentTrack?.id)
         assertEquals(2, engines.size)
-        assertTrue(manager.state.value.logs.any { it.type == LogType.WARNING && it.message.contains("Playback stalled") })
+        assertTrue(manager.logs.value.any { it.type == LogType.WARNING && it.message.contains("Playback stalled") })
         manager.stopPlayback()
     }
 
@@ -382,7 +382,7 @@ class PlaybackStallRecoveryTest {
 
         assertEquals("t2", manager.state.value.currentTrack?.id)
         assertEquals(2, engines.size)
-        assertTrue(manager.state.value.logs.any { it.message.contains("Advancing to next song") })
+        assertTrue(manager.logs.value.any { it.message.contains("Advancing to next song") })
         manager.stopPlayback()
     }
 

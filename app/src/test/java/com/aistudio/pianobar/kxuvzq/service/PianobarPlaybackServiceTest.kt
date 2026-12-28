@@ -220,7 +220,7 @@ class PianobarPlaybackServiceTest {
         assertNotNull(notificationBefore)
         assertNotNull(metadataBefore)
 
-        playerManager.setStateForTesting { it.copy(currentPositionMs = 42_000L) }
+        playerManager.setPositionForTesting(42_000L)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertSame(
@@ -234,6 +234,19 @@ class PianobarPlaybackServiceTest {
             service.getMediaMetadataForTesting()
         )
         assertEquals(42_000L, service.getMediaPlaybackStateForTesting()?.position)
+
+        playerManager.addLog("[i]", "log line", LogType.INFO)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertSame(
+            "Log lines must not rebuild the notification",
+            notificationBefore,
+            Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID)
+        )
+        assertSame(
+            "Log lines must not rebuild MediaMetadata",
+            metadataBefore,
+            service.getMediaMetadataForTesting()
+        )
 
         playerManager.setStateForTesting { it.copy(isPlaying = false) }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -341,7 +354,7 @@ class PianobarPlaybackServiceTest {
 
         assertFalse("Playback must pause on ACTION_AUDIO_BECOMING_NOISY", playerManager.state.value.isPlaying)
         assertTrue(
-            playerManager.state.value.logs.any {
+            playerManager.logs.value.any {
                 it.type == LogType.WARNING && it.message.contains("Bluetooth/headset")
             }
         )

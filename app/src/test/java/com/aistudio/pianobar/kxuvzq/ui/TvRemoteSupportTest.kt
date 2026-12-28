@@ -78,7 +78,6 @@ class TvRemoteSupportTest {
                 currentStation = sampleStation(),
                 currentTrack = sampleTrack(),
                 isPlaying = true,
-                currentPositionMs = 40_000L,
                 durationMs = 180_000L,
                 isUserLoggedIn = true,
                 userEmail = "listener@example.com",
@@ -252,6 +251,7 @@ class TvRemoteSupportTest {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             NowPlayingCard(
                                 state = manager.state.value,
+                                currentPositionMs = 40_000L,
                                 onTogglePlayPause = {},
                                 onSkipNext = {},
                                 onLoveTrack = {},
