@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -101,6 +102,7 @@ fun PianobarScreen(
     playerManager: PianobarPlayerManager = PianobarPlayerManager.getInstance()
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val state by playerManager.state.collectAsState()
     val stations by playerManager.stations.collectAsState()
@@ -462,7 +464,7 @@ fun PianobarScreen(
                                     if (!snoozedTitle.isNullOrBlank()) {
                                         Toast.makeText(
                                             context,
-                                            context.getString(R.string.toast_snoozed, snoozedTitle),
+                                            resources.getString(R.string.toast_snoozed, snoozedTitle),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -528,9 +530,9 @@ fun PianobarScreen(
                 onDismiss = { showSettingsSheet = false },
                 onShowSavedToast = {
                     val msg = if (state.isUserLoggedIn) {
-                        context.getString(R.string.toast_connected, state.userEmail)
+                        resources.getString(R.string.toast_connected, state.userEmail)
                     } else {
-                        context.getString(R.string.toast_settings_saved)
+                        resources.getString(R.string.toast_settings_saved)
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
