@@ -125,11 +125,18 @@ class PianobarPlaybackService : MediaBrowserService() {
 
         // Sync with player state
         serviceScope.launch {
+            var lastKey: NotificationKey? = null
             playerManager.state.collect { state ->
                 syncBecomingNoisyRegistration(state.isPlaying || state.isBuffering)
-                syncArtworkAndMetadata(state)
+                val key = state.notificationKey()
+                if (key != lastKey) {
+                    lastKey = key
+                    syncArtworkAndMetadata(state)
+                    updateNotification(state)
+                } else {
+                    maybeRetryArtworkFetch(state)
+                }
                 updateMediaSessionPlaybackState(state)
-                updateNotification(state)
             }
         }
         // Refresh the car list when stations load or the login state changes.
@@ -142,6 +149,19 @@ class PianobarPlaybackService : MediaBrowserService() {
             }
         }
     }
+
+    private data class NotificationKey(
+        val track: Track?,
+        val station: Station?,
+        val durationMs: Long,
+        val themeId: String,
+        val isPlaying: Boolean,
+        val isBuffering: Boolean
+    )
+
+    private fun PlayerState.notificationKey() = NotificationKey(
+        currentTrack, currentStation, durationMs, themeId, isPlaying, isBuffering
+    )
 
     private fun syncBecomingNoisyRegistration(isPlaying: Boolean) {
         if (isPlaying && !isNoisyReceiverRegistered) {
@@ -356,15 +376,20 @@ class PianobarPlaybackService : MediaBrowserService() {
             updateMediaMetadata(track, state, themedArt)
             updateNotification(state)
         } else {
-            if (!trackUrl.isNullOrBlank() &&
-                rawArtworkBitmap == null &&
-                artworkFetchJob?.isActive != true &&
-                shouldRetryArtworkFetch(trackUrl)
-            ) {
-                startServiceArtworkFetch(trackUrl)
-            }
+            maybeRetryArtworkFetch(state)
             // Keep existing themed artwork bitmap so lockscreen does not flicker or drop art
             updateMediaMetadata(track, state, currentArtworkBitmap)
+        }
+    }
+
+    private fun maybeRetryArtworkFetch(state: PlayerState) {
+        val trackUrl = state.currentTrack?.artworkUrl
+        if (!trackUrl.isNullOrBlank() &&
+            rawArtworkBitmap == null &&
+            artworkFetchJob?.isActive != true &&
+            shouldRetryArtworkFetch(trackUrl)
+        ) {
+            startServiceArtworkFetch(trackUrl)
         }
     }
 
