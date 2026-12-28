@@ -35,7 +35,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | open |
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
-| ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | open |
+| ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | done |
 | UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
 | UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
@@ -530,7 +530,7 @@ not mutable fields in production objects.
 ### ARCH-9: Fully qualified class names inline instead of imports
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** `PianobarPlayerManager` uses
 `com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient`,
 `com.aistudio.pianobar.kxuvzq.data.PianobarPreferences`,
@@ -544,6 +544,11 @@ and `PianobarScreen` uses
 edits.
 
 **Suggested fix:** Import them at the top of each file.
+
+**Result:** Moved inline class names to imports in `PianobarPlayerManager`,
+`PianobarPlaybackService`, `AudioFocusCoordinator`, `Color.kt`,
+`SettingsSheet`, `ExplainSongDialog`, `CliTerminalView`, and
+`PianobarScreen`. Action string constants are unchanged.
 
 **Verification:** No `com.aistudio.` or `androidx.` prefixes in the body of
 methods.

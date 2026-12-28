@@ -71,6 +71,7 @@ import com.aistudio.pianobar.kxuvzq.ui.components.CastButton
 import com.aistudio.pianobar.kxuvzq.ui.components.CliTerminalView
 import com.aistudio.pianobar.kxuvzq.ui.components.ExplainSongDialog
 import com.aistudio.pianobar.kxuvzq.ui.components.HistorySheet
+import com.aistudio.pianobar.kxuvzq.ui.components.LoginDialog
 import com.aistudio.pianobar.kxuvzq.ui.components.NowPlayingCard
 import com.aistudio.pianobar.kxuvzq.ui.components.SettingsSheet
 import com.aistudio.pianobar.kxuvzq.ui.components.StationSelectionSheet
@@ -549,7 +550,7 @@ fun PianobarScreen(
 
     // Require Login Dialog if not authenticated
     if (!state.isUserLoggedIn) {
-        com.aistudio.pianobar.kxuvzq.ui.components.LoginDialog(
+        LoginDialog(
             isLoading = state.isBuffering,
             errorMessage = state.error,
             onLogin = { email, pass ->

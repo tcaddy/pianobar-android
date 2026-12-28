@@ -1,5 +1,6 @@
 package com.aistudio.pianobar.kxuvzq.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -332,97 +333,97 @@ object PianobarThemes {
 }
 
 val PianoDarkBg: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.background
+    @Composable get() = LocalPianobarPalette.current.background
 
 val PianoSurface: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.surface
+    @Composable get() = LocalPianobarPalette.current.surface
 
 val PianoSurfaceElevated: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.surfaceElevated
+    @Composable get() = LocalPianobarPalette.current.surfaceElevated
 
 val PianoSurfaceBorder: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.border
+    @Composable get() = LocalPianobarPalette.current.border
 
 val PianoCyan: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.accent
+    @Composable get() = LocalPianobarPalette.current.accent
 
 val PianoBlue: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.info
+    @Composable get() = LocalPianobarPalette.current.info
 
 val PianoPurple: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.accentAlt
+    @Composable get() = LocalPianobarPalette.current.accentAlt
 
 val PianoGreen: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.success
+    @Composable get() = LocalPianobarPalette.current.success
 
 val PianoAmber: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.warning
+    @Composable get() = LocalPianobarPalette.current.warning
 
 val PianoRed: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.danger
+    @Composable get() = LocalPianobarPalette.current.danger
 
 val PianoOnAccent: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.onAccent
+    @Composable get() = LocalPianobarPalette.current.onAccent
 
 val PianoOnAccentAlt: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.onAccentAlt
+    @Composable get() = LocalPianobarPalette.current.onAccentAlt
 
 val PianoOnSuccess: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.onSuccess
+    @Composable get() = LocalPianobarPalette.current.onSuccess
 
 val PianoInputBackground: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.inputBackground
+    @Composable get() = LocalPianobarPalette.current.inputBackground
 
 val PianoMutedSurface: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.mutedSurface
+    @Composable get() = LocalPianobarPalette.current.mutedSurface
 
 val PianoDisabledContent: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.disabledContent
+    @Composable get() = LocalPianobarPalette.current.disabledContent
 
 val PianoDragHandle: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.dragHandle
+    @Composable get() = LocalPianobarPalette.current.dragHandle
 
 val TextPrimary: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.textPrimary
+    @Composable get() = LocalPianobarPalette.current.textPrimary
 
 val TextSecondary: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.textSecondary
+    @Composable get() = LocalPianobarPalette.current.textSecondary
 
 val TextTertiary: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.textTertiary
+    @Composable get() = LocalPianobarPalette.current.textTertiary
 
 val TerminalBg: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalBackground
+    @Composable get() = LocalPianobarPalette.current.terminalBackground
 
 val TerminalHeader: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalHeader
+    @Composable get() = LocalPianobarPalette.current.terminalHeader
 
 val TerminalSurface: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalSurface
+    @Composable get() = LocalPianobarPalette.current.terminalSurface
 
 val TerminalBorderColor: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalBorder
+    @Composable get() = LocalPianobarPalette.current.terminalBorder
 
 val TerminalPrimary: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalPrimary
+    @Composable get() = LocalPianobarPalette.current.terminalPrimary
 
 val TerminalText: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalText
+    @Composable get() = LocalPianobarPalette.current.terminalText
 
 val TerminalPrompt: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalPrompt
+    @Composable get() = LocalPianobarPalette.current.terminalPrompt
 
 val TerminalOnAccent: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalOnAccent
+    @Composable get() = LocalPianobarPalette.current.terminalOnAccent
 
 val TerminalWarn: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalWarning
+    @Composable get() = LocalPianobarPalette.current.terminalWarning
 
 val TerminalError: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalError
+    @Composable get() = LocalPianobarPalette.current.terminalError
 
 val TerminalInfo: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalInfo
+    @Composable get() = LocalPianobarPalette.current.terminalInfo
 
 val TerminalMuted: Color
-    @androidx.compose.runtime.Composable get() = LocalPianobarPalette.current.terminalMuted
+    @Composable get() = LocalPianobarPalette.current.terminalMuted

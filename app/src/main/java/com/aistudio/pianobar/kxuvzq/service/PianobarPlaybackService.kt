@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.media.browse.MediaBrowser
 import android.service.media.MediaBrowserService
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import coil.Coil
@@ -267,7 +268,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         result.sendResult(browserChildren(parentId).toMutableList())
     }
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun browserChildren(parentId: String): List<MediaBrowser.MediaItem> {
         if (parentId != BROWSER_ROOT_ID) return emptyList()
         if (!playerManager.state.value.isUserLoggedIn) {
@@ -284,7 +285,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         return playerManager.stations.value.map { stationItem(it) }
     }
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun searchStations(
         query: String,
         stations: List<Station> = playerManager.stations.value
@@ -680,22 +681,22 @@ class PianobarPlaybackService : MediaBrowserService() {
         super.onDestroy()
     }
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun getSessionActivityForTesting(): PendingIntent? =
         mediaSession?.controller?.sessionActivity ?: lastSessionActivityForTesting
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun getMediaButtonReceiverForTesting(): PendingIntent? = lastMediaButtonReceiverForTesting
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun getMediaMetadataForTesting(): MediaMetadata? =
         mediaSession?.controller?.metadata ?: lastMetadataForTesting
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun getMediaPlaybackStateForTesting(): PlaybackState? =
         mediaSession?.controller?.playbackState ?: lastPlaybackStateForTesting
 
-    @androidx.annotation.VisibleForTesting
+    @VisibleForTesting
     internal fun getArtworkSnapshotForTesting(): Triple<String?, Bitmap?, Bitmap?> =
         Triple(currentArtworkUrl, rawArtworkBitmap, currentArtworkBitmap)
 }

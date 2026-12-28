@@ -64,6 +64,7 @@ import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalOnAccent
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalPrompt
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalSurface
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalText
+import androidx.compose.ui.text.TextStyle
 import com.aistudio.pianobar.kxuvzq.ui.theme.TerminalWarn
 import com.aistudio.pianobar.kxuvzq.ui.theme.isAiSlopTheme
 import java.util.Locale
@@ -127,7 +128,7 @@ fun CliTerminalView(
  |_|   |_|\__,_|_| |_|\___|_.__/ \__,_|_|  v2026.10
                     """.trimIndent(),
                     style = if (isSlop) {
-                        androidx.compose.ui.text.TextStyle(
+                        TextStyle(
                             brush = AiSlopGradients.textBrush,
                             fontFamily = MonoFontFamily,
                             fontSize = 10.sp,
@@ -135,7 +136,7 @@ fun CliTerminalView(
                             fontWeight = FontWeight.Bold
                         )
                     } else {
-                        androidx.compose.ui.text.TextStyle(
+                        TextStyle(
                             fontFamily = MonoFontFamily,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
@@ -322,7 +323,7 @@ fun CliTerminalView(
                     )
                 },
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
+                textStyle = TextStyle(
                     fontFamily = MonoFontFamily,
                     fontSize = 13.sp,
                     color = TerminalText
