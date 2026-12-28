@@ -15,13 +15,14 @@ import javax.crypto.spec.GCMParameterSpec
 class KeystoreFailure(cause: Throwable) : Exception("Android Keystore operation failed", cause)
 
 /**
- * Hardware-backed Secure Enclave key management and AES-256-GCM cryptographic encryption.
- * Generates and binds keys inside Android's Hardware Security Module (StrongBox Keymaster / TEE),
- * ensuring secret keys never leave physical hardware isolation.
+ * Android Keystore secret storage with AES-256-GCM encryption.
+ * Generates a key in StrongBox when the device supports it. Other devices use the
+ * hardware-backed TEE keymaster, as provided by the Android Keystore.
  */
-object SecureEnclaveKeyStore {
+object KeystoreSecretStore {
 
     private const val ANDROID_KEYSTORE_PROVIDER = "AndroidKeyStore"
+    // Keep this alias unchanged so existing saved secrets still decrypt.
     private const val KEY_ALIAS = "pianobar_pandora_enclave_key_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_LENGTH = 128
@@ -34,13 +35,13 @@ object SecureEnclaveKeyStore {
 
     private fun getOrCreateSecretKey(): SecretKey {
         if (!keyStore.containsAlias(KEY_ALIAS)) {
-            generateHardwareEnclaveKey()
+            generateKeystoreKey()
         }
         val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        return entry?.secretKey ?: throw IllegalStateException("Could not retrieve key from Android Hardware KeyStore")
+        return entry?.secretKey ?: throw IllegalStateException("Could not retrieve key from AndroidKeyStore")
     }
 
-    private fun generateHardwareEnclaveKey() {
+    private fun generateKeystoreKey() {
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE_PROVIDER)
 
         fun createSpec(useStrongBox: Boolean): KeyGenParameterSpec {
@@ -59,26 +60,26 @@ object SecureEnclaveKeyStore {
             return builder.build()
         }
 
-        // 1. Attempt hardware StrongBox Security Chip (Titan M / Knox Vault / Dedicated HSM)
+        // 1. Try StrongBox when the device provides it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 keyGenerator.init(createSpec(useStrongBox = true))
                 keyGenerator.generateKey()
-                Log.i("SecureEnclave", "Master secret key successfully created in hardware StrongBox security chip.")
+                Log.i("KeystoreSecretStore", "Secret key created with StrongBox.")
                 return
             } catch (e: Exception) {
-                Log.w("SecureEnclave", "StrongBox hardware module not present, falling back to hardware TEE Secure Enclave.", e)
+                Log.w("KeystoreSecretStore", "StrongBox not available, falling back to TEE keymaster.", e)
             }
         }
 
-        // 2. Fallback to hardware-backed TEE (TrustZone / Secure Enclave)
+        // 2. Fall back to the TEE keymaster.
         keyGenerator.init(createSpec(useStrongBox = false))
         keyGenerator.generateKey()
-        Log.i("SecureEnclave", "Master secret key successfully created in hardware TEE Secure Enclave.")
+        Log.i("KeystoreSecretStore", "Secret key created with TEE keymaster.")
     }
 
     /**
-     * Encrypts plaintext using AES-256-GCM backed by hardware Secure Enclave.
+     * Encrypts plaintext using AES-256-GCM with an Android Keystore key.
      * Returns Base64 payload containing authenticated IV and ciphertext.
      */
     fun encrypt(plainText: String): String {
@@ -97,13 +98,13 @@ object SecureEnclaveKeyStore {
 
             Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (e: Exception) {
-            Log.e("SecureEnclave", "Hardware encryption failed", e)
+            Log.e("KeystoreSecretStore", "Encryption failed", e)
             throw KeystoreFailure(e)
         }
     }
 
     /**
-     * Decrypts AES-256-GCM ciphertext using the hardware-isolated secret key.
+     * Decrypts AES-256-GCM ciphertext using an Android Keystore key.
      */
     fun decrypt(encryptedBase64: String): String {
         if (encryptedBase64.isEmpty()) return ""
@@ -126,7 +127,7 @@ object SecureEnclaveKeyStore {
             val decryptedBytes = cipher.doFinal(cipherText)
             String(decryptedBytes, Charsets.UTF_8)
         } catch (e: Exception) {
-            Log.e("SecureEnclave", "Hardware decryption failed", e)
+            Log.e("KeystoreSecretStore", "Decryption failed", e)
             throw KeystoreFailure(e)
         }
     }

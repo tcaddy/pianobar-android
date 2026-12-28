@@ -5,12 +5,12 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
 import com.aistudio.pianobar.kxuvzq.security.KeystoreFailure
-import com.aistudio.pianobar.kxuvzq.security.SecureEnclaveKeyStore
+import com.aistudio.pianobar.kxuvzq.security.KeystoreSecretStore
 
 class PianobarPreferences(
     context: Context,
-    private val encryptSecret: (String) -> String = SecureEnclaveKeyStore::encrypt,
-    private val decryptSecret: (String) -> String = SecureEnclaveKeyStore::decrypt
+    private val encryptSecret: (String) -> String = KeystoreSecretStore::encrypt,
+    private val decryptSecret: (String) -> String = KeystoreSecretStore::decrypt
 ) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("pianobar_prefs", Context.MODE_PRIVATE)

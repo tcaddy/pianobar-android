@@ -368,7 +368,7 @@ fun SettingsSheet(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Encrypted in Hardware Secure Enclave (StrongBox / TEE AES-256-GCM)",
+                            text = "Encrypted with Android Keystore (AES-256-GCM)",
                             color = PianoGreen,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
