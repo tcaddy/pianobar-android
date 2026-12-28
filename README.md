@@ -69,7 +69,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 
 - **Language**: Kotlin 2.2+
 - **UI Toolkit**: Jetpack Compose with Material 3 (M3)
-- **Architecture**: MVVM with Kotlin Coroutines & StateFlow
+- **Architecture**: Singleton player manager with Kotlin Coroutines & StateFlow, consumed directly by Compose
 - **Networking**: OkHttp
 - **Media Engine**: Android `MediaPlayer` wrapped in foreground `MediaSessionService`
 - **Security**: Android KeyStore Hardware TEE/StrongBox (AES-GCM-256)
