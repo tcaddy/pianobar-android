@@ -20,7 +20,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ID | Area | Item | Priority | Status |
 | --- | --- | --- | --- | --- |
 | BUG-1 | Behaviour | History love button loves the current song, not the row | High | done |
-| BUG-2 | Behaviour | Station create/delete/QuickMix are local only, not Pandora calls | High | open |
+| BUG-2 | Behaviour | Station create/delete/QuickMix are local only, not Pandora calls | High | done |
 | BUG-3 | Behaviour | "High Quality Audio" and "Background Streaming" settings do nothing | High | done |
 | BUG-4 | Behaviour | Love is a toggle in the UI but only ever sends `isPositive=true`; bookmark log lies on unbookmark | Medium | done |
 | BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | done |
@@ -89,7 +89,7 @@ checks the row icon and the API call.
 ### BUG-2: Station create/delete/QuickMix are local only, not Pandora calls
 
 **Priority:** High
-**Status:** open
+**Status:** done
 **Evidence:** `StationRepository.createCustomStation()` builds a `Station`
 with id `station_custom_<millis>` and `isQuickMix = true`. It makes no network
 call. `PianobarPlayerManager.createCustomStation()`, `deleteStation()`, and
@@ -113,6 +113,21 @@ station cannot play. This violates the repo rule against fake implementations.
 **Verification:** Create a station, reload stations, confirm it is on the
 server. Delete it and confirm the same. A WireMock test asserts the RPC method
 names and payloads.
+
+**Result:** Added real Pandora calls: `music.search`, `station.createStation`,
+`station.renameStation`, `station.deleteStation`, and `user.setQuickMix`. The
+create form now searches for the seed and creates the station on Pandora. It
+renames the station when the user enters a different label. The removed
+"Genre Tag" field had no Pandora API field. Create, delete, and QuickMix
+actions refetch `user.getStationList` after success. The station list now
+parses `quickMixStationIds` into `Station.isInQuickMix`, and each non-QuickMix
+station has a QuickMix switch. Removed `StationRepository.createCustomStation`
+and the local "`<user>'s Radio`" fallback. An account with no stations now
+shows a message instead of a fake station. Tests:
+`stationCrudAndQuickMix_sendEncryptedPayloadsAndParseStations` in
+`PandoraApiClientTest` and
+`stationActions_callPandoraAndRefetchStationList` in
+`PianobarPlayerActionsAndCommandsTest`.
 
 ---
 

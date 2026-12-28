@@ -91,7 +91,10 @@ class PandoraApiClientTest {
         })
     }.toString()
 
-    private fun stubHandshake(userToken: String = "utok") {
+    private fun stubHandshake(
+        userToken: String = "utok",
+        stationsBody: String = """{"stat":"ok","result":{"stations":[]}}"""
+    ) {
         wireMock.stubFor(
             post(urlPathEqualTo("/services/json/"))
                 .withQueryParam("method", equalTo("auth.partnerLogin"))
@@ -105,7 +108,7 @@ class PandoraApiClientTest {
         wireMock.stubFor(
             post(urlPathEqualTo("/services/json/"))
                 .withQueryParam("method", equalTo("user.getStationList"))
-                .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{"stations":[]}}"""))
+                .willReturn(aResponse().withStatus(200).withBody(stationsBody))
         )
     }
 
@@ -464,5 +467,136 @@ class PandoraApiClientTest {
         assertEquals("https://audio.example.com/hq.mp3", highQuality.single().streamUrl)
         val standard = api.fetchStationPlaylist("st-1", highQuality = false)
         assertEquals("https://audio.example.com/std.aac", standard.single().streamUrl)
+    }
+
+    @Test
+    fun stationCrudAndQuickMix_sendEncryptedPayloadsAndParseStations() = runBlocking {
+        val stationsBody = JSONObject().apply {
+            put("stat", "ok")
+            put("result", JSONObject().apply {
+                put("stations", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("stationToken", "qm-tok")
+                        put("stationId", "qm-tok")
+                        put("stationName", "QuickMix")
+                        put("isQuickMix", true)
+                        put("quickMixStationIds", JSONArray().put("st-2"))
+                    })
+                    put(JSONObject().apply {
+                        put("stationToken", "st-2")
+                        put("stationId", "st-2")
+                        put("stationName", "Two Radio")
+                    })
+                    put(JSONObject().apply {
+                        put("stationToken", "st-3")
+                        put("stationId", "st-3")
+                        put("stationName", "Three Radio")
+                    })
+                })
+            })
+        }.toString()
+        stubHandshake(stationsBody = stationsBody)
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("music.search"))
+                .willReturn(
+                    aResponse().withStatus(200).withBody(
+                        JSONObject().apply {
+                            put("stat", "ok")
+                            put("result", JSONObject().apply {
+                                put("artists", JSONArray().put(JSONObject().apply {
+                                    put("artistName", "Miles Davis")
+                                    put("musicToken", "R123")
+                                }))
+                                put("songs", JSONArray())
+                                put("genreStations", JSONArray())
+                            })
+                        }.toString()
+                    )
+                )
+        )
+        wireMock.stubFor(
+            post(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.createStation"))
+                .willReturn(
+                    aResponse().withStatus(200).withBody(
+                        JSONObject().apply {
+                            put("stat", "ok")
+                            put("result", JSONObject().apply {
+                                put("stationId", "st-new")
+                                put("stationToken", "st-new")
+                                put("stationName", "Miles Davis Radio")
+                                put("isQuickMix", false)
+                            })
+                        }.toString()
+                    )
+                )
+        )
+        listOf("station.renameStation", "station.deleteStation", "user.setQuickMix").forEach { method ->
+            wireMock.stubFor(
+                post(urlPathEqualTo("/services/json/"))
+                    .withQueryParam("method", equalTo(method))
+                    .willReturn(aResponse().withStatus(200).withBody("""{"stat":"ok","result":{}}"""))
+            )
+        }
+
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
+
+        assertEquals("R123", api.searchMusicToken("Miles Davis"))
+        val created = api.createStation("R123")!!
+        assertEquals("st-new", created.id)
+        assertEquals("Miles Davis Radio", created.name)
+        assertTrue(api.renameStation("st-new", "Road Trip"))
+        assertTrue(api.setQuickMix(listOf("st-new", "st-2")))
+        assertTrue(api.deleteStation("st-new"))
+
+        val stations = api.fetchUserStations()
+        assertEquals(3, stations.size)
+        assertTrue(stations.first { it.id == "qm-tok" }.isQuickMix)
+        assertTrue(stations.first { it.id == "st-2" }.isInQuickMix)
+        assertFalse(stations.first { it.id == "st-3" }.isInQuickMix)
+
+        val searchRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("music.search"))
+        ).single()
+        val searchPayload = decryptClientPayload(searchRequest.bodyAsString)
+        assertEquals("Miles Davis", searchPayload.getString("searchText"))
+        assertTrue(searchPayload.getBoolean("includeNearMatches"))
+        assertTrue(searchPayload.getBoolean("includeGenreStations"))
+        assertEquals("utok", searchPayload.getString("userAuthToken"))
+
+        val createRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.createStation"))
+        ).single()
+        assertEquals("R123", decryptClientPayload(createRequest.bodyAsString).getString("musicToken"))
+
+        val renameRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.renameStation"))
+        ).single()
+        val renamePayload = decryptClientPayload(renameRequest.bodyAsString)
+        assertEquals("st-new", renamePayload.getString("stationToken"))
+        assertEquals("Road Trip", renamePayload.getString("stationName"))
+
+        val quickMixRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("user.setQuickMix"))
+        ).single()
+        val quickMixIds = decryptClientPayload(quickMixRequest.bodyAsString).getJSONArray("quickMixStationIds")
+        assertEquals(2, quickMixIds.length())
+        assertEquals("st-new", quickMixIds.getString(0))
+        assertEquals("st-2", quickMixIds.getString(1))
+
+        val deleteRequest = wireMock.findAll(
+            postRequestedFor(urlPathEqualTo("/services/json/"))
+                .withQueryParam("method", equalTo("station.deleteStation"))
+                .withQueryParam("auth_token", equalTo("utok"))
+                .withQueryParam("partner_id", equalTo("p1"))
+                .withQueryParam("user_id", equalTo("u1"))
+        ).single()
+        assertEquals("st-new", decryptClientPayload(deleteRequest.bodyAsString).getString("stationToken"))
     }
 }

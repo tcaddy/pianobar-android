@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -266,31 +267,136 @@ class PandoraApiClient(
             val resultObj = json.getJSONObject("result")
             val stationsArray = resultObj.optJSONArray("stations") ?: return@withContext emptyList()
             val list = mutableListOf<Station>()
+            val quickMixIds = mutableSetOf<String>()
 
             for (i in 0 until stationsArray.length()) {
                 val stObj = stationsArray.getJSONObject(i)
-                val stId = stObj.optString("stationId", "station_$i")
-                val stToken = stObj.optString("stationToken", stId)
-                val stName = stObj.optString("stationName", "Station $i")
-                val isQuickMix = stObj.optBoolean("isQuickMix", false)
-
-                list.add(
-                    Station(
-                        id = stToken, // Use stationToken for station.getPlaylist
-                        name = stName,
-                        description = "Pandora Station: $stName",
-                        genre = if (isQuickMix) "QuickMix" else "Pandora Radio",
-                        isQuickMix = isQuickMix,
-                        isCustom = !isQuickMix,
-                        defaultTracks = emptyList()
-                    )
-                )
+                val parsed = parseStation(stObj, fallbackIndex = i)
+                if (parsed.isQuickMix) {
+                    val ids = stObj.optJSONArray("quickMixStationIds")
+                    if (ids != null) {
+                        for (j in 0 until ids.length()) {
+                            val id = ids.optString(j, "")
+                            if (id.isNotBlank()) quickMixIds.add(id)
+                        }
+                    }
+                }
+                list.add(parsed)
             }
-            list
+            list.map { station ->
+                if (!station.isQuickMix && station.id in quickMixIds) {
+                    station.copy(isInQuickMix = true)
+                } else {
+                    station
+                }
+            }
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error fetching station list", e)
             emptyList()
         }
+    }
+
+    suspend fun searchMusicToken(query: String): String? = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return@withContext null
+        val result = executeAuthenticatedRpc("music.search") {
+            put("searchText", trimmed)
+            put("includeNearMatches", true)
+            put("includeGenreStations", true)
+        } ?: return@withContext null
+
+        fun firstToken(listName: String): String? {
+            val array = result.optJSONArray(listName) ?: return null
+            for (i in 0 until array.length()) {
+                val token = array.optJSONObject(i)?.optString("musicToken", "").orEmpty()
+                if (token.isNotBlank()) return token
+            }
+            return null
+        }
+
+        firstToken("artists") ?: firstToken("genreStations") ?: firstToken("songs")
+    }
+
+    suspend fun createStation(musicToken: String): Station? = withContext(Dispatchers.IO) {
+        val result = executeAuthenticatedRpc("station.createStation") {
+            put("musicToken", musicToken)
+        } ?: return@withContext null
+        parseStation(result)
+    }
+
+    suspend fun renameStation(stationToken: String, newName: String): Boolean = withContext(Dispatchers.IO) {
+        executeAuthenticatedRpc("station.renameStation") {
+            put("stationToken", stationToken)
+            put("stationName", newName)
+        } != null
+    }
+
+    suspend fun deleteStation(stationToken: String): Boolean = withContext(Dispatchers.IO) {
+        executeAuthenticatedRpc("station.deleteStation") {
+            put("stationToken", stationToken)
+        } != null
+    }
+
+    suspend fun setQuickMix(stationIds: List<String>): Boolean = withContext(Dispatchers.IO) {
+        executeAuthenticatedRpc("user.setQuickMix") {
+            put("quickMixStationIds", JSONArray(stationIds))
+        } != null
+    }
+
+    private fun executeAuthenticatedRpc(method: String, payload: JSONObject.() -> Unit): JSONObject? {
+        val uToken = userAuthToken ?: return null
+        val pId = partnerId ?: return null
+        val uId = userId ?: ""
+        return try {
+            val body = JSONObject().apply {
+                put("userAuthToken", uToken)
+                payload()
+                put("syncTime", getCurrentSyncTime())
+            }.toString()
+            val encryptedPayload = PandoraBlowfishCrypto.encrypt(body)
+            val url = "$baseEndpoint?method=$method&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
+            val req = Request.Builder()
+                .url(url)
+                .post(encryptedPayload.toRequestBody(textPlainMedia))
+                .header("User-Agent", "pianobar-2024.12.21")
+                .build()
+
+            httpClient.newCall(req).execute().use { response ->
+                val respBody = response.body?.string() ?: ""
+                if (!response.isSuccessful) {
+                    Log.w("PandoraApiClient", "$method failed: HTTP ${response.code}")
+                    return null
+                }
+                val json = JSONObject(respBody)
+                if (json.optString("stat") != "ok") {
+                    Log.w(
+                        "PandoraApiClient",
+                        "$method failed: code=${json.optInt("code", 0)} message=${json.optString("message", "")}"
+                    )
+                    return null
+                }
+                json.optJSONObject("result") ?: JSONObject()
+            }
+        } catch (e: Exception) {
+            Log.e("PandoraApiClient", "$method error", e)
+            null
+        }
+    }
+
+    private fun parseStation(stObj: JSONObject, fallbackIndex: Int = 0): Station {
+        val stId = stObj.optString("stationId", "station_$fallbackIndex")
+        val stToken = stObj.optString("stationToken", stId)
+        val stName = stObj.optString("stationName", "Station $fallbackIndex")
+        val isQuickMix = stObj.optBoolean("isQuickMix", false)
+        return Station(
+            id = stToken,
+            name = stName,
+            description = "Pandora Station: $stName",
+            genre = if (isQuickMix) "QuickMix" else "Pandora Radio",
+            isQuickMix = isQuickMix,
+            isCustom = !isQuickMix,
+            defaultTracks = emptyList()
+        )
     }
 
     suspend fun fetchStationPlaylist(stationTokenOrId: String, highQuality: Boolean = false): List<Track> = withContext(Dispatchers.IO) {

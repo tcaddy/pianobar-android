@@ -262,8 +262,9 @@ class ComponentsCoverageTest {
             sampleStation("s-3", "My Custom", custom = true)
         )
         val selected = mutableListOf<Station>()
-        val created = mutableListOf<Triple<String, String, String>>()
+        val created = mutableListOf<Pair<String, String>>()
         val deleted = mutableListOf<String>()
+        val quickMixToggled = mutableListOf<String>()
         val dismissed = mutableListOf<Unit>()
 
         composeTestRule.setContent {
@@ -275,9 +276,9 @@ class ComponentsCoverageTest {
                     isPlaying = true,
                     onDismiss = { dismissed.add(Unit) },
                     onSelectStation = { selected.add(it) },
-                    onCreateStation = { name, seed, genre -> created.add(Triple(name, seed, genre)) },
+                    onCreateStation = { name, seed -> created.add(name to seed) },
                     onDeleteStation = { deleted.add(it) },
-                    onToggleQuickMix = {}
+                    onToggleQuickMix = { quickMixToggled.add(it) }
                 )
             }
         }
@@ -287,6 +288,9 @@ class ComponentsCoverageTest {
         composeTestRule.onNodeWithTag("station_card_s-1").performClick()
         assertEquals(listOf("s-1"), selected.map { it.id })
         assertEquals(1, dismissed.size)
+
+        composeTestRule.onNodeWithTag("station_quickmix_s-1").performClick()
+        assertEquals(listOf("s-1"), quickMixToggled)
 
         composeTestRule.onNodeWithContentDescription("Delete Station").performClick()
         assertEquals(listOf("s-3"), deleted)
@@ -304,7 +308,7 @@ class ComponentsCoverageTest {
         composeTestRule.onNodeWithTag("create_station_submit")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
-        assertEquals(listOf(Triple("Miles Davis Radio", "Miles Davis", "")), created)
+        assertEquals(listOf("Miles Davis Radio" to "Miles Davis"), created)
 
         composeTestRule.onNodeWithText("Import")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -316,8 +320,8 @@ class ComponentsCoverageTest {
         composeTestRule.waitForIdle()
         assertEquals(
             listOf(
-                Triple("Daft Punk Radio", "Daft Punk", "Custom"),
-                Triple("Lo-Fi Beats Radio", "Lo-Fi Beats Radio", "Custom")
+                "Daft Punk Radio" to "Daft Punk",
+                "Lo-Fi Beats Radio" to "Lo-Fi Beats Radio"
             ),
             created.drop(1)
         )
