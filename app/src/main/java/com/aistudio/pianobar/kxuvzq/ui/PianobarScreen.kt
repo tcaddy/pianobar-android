@@ -161,405 +161,405 @@ fun PianobarScreen(
             AiSlopBackdrop()
         }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = if (isSlop) Color.Transparent else PianoDarkBg,
-        topBar = {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding(),
-                color = if (isSlop) PianoDarkBg.copy(alpha = 0.72f) else PianoDarkBg,
-                tonalElevation = 2.dp
-            ) {
-                Row(
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = if (isSlop) Color.Transparent else PianoDarkBg,
+            topBar = {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = horizontalPadding, vertical = if (isTv) 8.dp else 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .statusBarsPadding(),
+                    color = if (isSlop) PianoDarkBg.copy(alpha = 0.72f) else PianoDarkBg,
+                    tonalElevation = 2.dp
                 ) {
-                    // Logo + Branding
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.testTag("app_branding_header")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPadding, vertical = if (isTv) 8.dp else 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (isSlop) PianoSurfaceElevated.copy(alpha = 0.85f) else PianoSurfaceElevated
-                                )
-                                .then(
-                                    if (isSlop) {
-                                        Modifier.border(1.5.dp, AiSlopGradients.borderBrush, RoundedCornerShape(6.dp))
-                                    } else {
-                                        Modifier.border(1.dp, PianoSurfaceBorder, RoundedCornerShape(6.dp))
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        // Logo + Branding
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.testTag("app_branding_header")
                         ) {
-                            Text(
-                                text = ">_",
-                                style = if (isSlop) {
-                                    TextStyle(
-                                        brush = AiSlopGradients.textBrush,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (isSlop) PianoSurfaceElevated.copy(alpha = 0.85f) else PianoSurfaceElevated
                                     )
-                                } else {
-                                    TextStyle(
-                                        fontFamily = MonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PianoGreen,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                    .then(
+                                        if (isSlop) {
+                                            Modifier.border(1.5.dp, AiSlopGradients.borderBrush, RoundedCornerShape(6.dp))
+                                        } else {
+                                            Modifier.border(1.dp, PianoSurfaceBorder, RoundedCornerShape(6.dp))
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    text = "pianobar",
+                                    text = ">_",
                                     style = if (isSlop) {
                                         TextStyle(
                                             brush = AiSlopGradients.textBrush,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFamily = FontFamily.Monospace
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
                                         )
                                     } else {
                                         TextStyle(
-                                            color = TextPrimary,
-                                            fontSize = 18.sp,
+                                            fontFamily = MonoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontFamily = DisplayFontFamily,
-                                            letterSpacing = (-0.2).sp
+                                            color = PianoGreen,
+                                            fontSize = 14.sp
                                         )
                                     }
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isSlop) "✨ AI PRO" else "CLI",
-                                    color = if (isSlop) PianoCyan else PianoGreen,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = MonoFontFamily
-                                )
                             }
-                            Text(
-                                text = if (isSlop) "Autonomous Audio Cloud ✨" else "Pandora Radio Client",
-                                fontFamily = BodyFontFamily,
-                                color = TextSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    // Mode Switch & Action Icons
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // CLI / Material Toggle Button
-                        ElevatedButton(
-                            onClick = { playerManager.toggleCliMode() },
-                            colors = ButtonDefaults.elevatedButtonColors(
-                                containerColor = if (state.isCliMode) PianoCyan else PianoSurfaceElevated,
-                                contentColor = if (state.isCliMode) PianoOnAccent else PianoCyan
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
-                                .testTag("toggle_cli_mode_btn")
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_icon_terminal),
-                                contentDescription = "CLI Toggle",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (state.isCliMode) "M3 UI" else "Terminal",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        if (!isTv) {
-                            CastButton(modifier = Modifier.size(48.dp))
-                        }
-
-                        IconButton(
-                            onClick = { showHistorySheet = true },
-                            modifier = Modifier
-                                .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
-                                .testTag("open_history_btn")
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_icon_history),
-                                contentDescription = "History",
-                                tint = TextSecondary
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { showSettingsSheet = true },
-                            modifier = Modifier
-                                .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
-                                .testTag("open_settings_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-        ) {
-            AnimatedContent(
-                targetState = state.isCliMode,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "mode_switch_anim"
-            ) { isCli ->
-                if (isCli) {
-                    CliTerminalView(
-                        state = state,
-                        onExecuteCommand = { cmd ->
-                            ensureServiceStarted()
-                            playerManager.executeTerminalCommand(cmd)
-                        }
-                    )
-                } else {
-                    // Material 3 UI Layout
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = horizontalPadding, vertical = if (isTv) 4.dp else 8.dp)
-                    ) {
-                        // Quick Station Selector Chips
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            stations.forEach { station ->
-                                val isSelected = station.id == state.currentStation?.id
-                                Surface(
-                                    modifier = Modifier
-                                        .tvFocusHighlight(shape = RoundedCornerShape(20.dp), scaleOnFocus = 1.05f)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .then(
-                                            if (isSlop && isSelected) {
-                                                Modifier.border(
-                                                    width = 1.5.dp,
-                                                    brush = AiSlopGradients.borderBrush,
-                                                    shape = RoundedCornerShape(20.dp)
-                                                )
-                                            } else {
-                                                Modifier.border(
-                                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                                    color = if (isSelected) PianoCyan else PianoSurfaceBorder,
-                                                    shape = RoundedCornerShape(20.dp)
-                                                )
-                                            }
-                                        )
-                                        .clickable {
-                                            ensureServiceStarted()
-                                            playerManager.selectStation(station, autoPlay = true)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "pianobar",
+                                        style = if (isSlop) {
+                                            TextStyle(
+                                                brush = AiSlopGradients.textBrush,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        } else {
+                                            TextStyle(
+                                                color = TextPrimary,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = DisplayFontFamily,
+                                                letterSpacing = (-0.2).sp
+                                            )
                                         }
-                                        .testTag("station_chip_${station.id}"),
-                                    color = if (isSelected) {
-                                        PianoCyan.copy(alpha = 0.16f)
-                                    } else if (isSlop) {
-                                        PianoSurfaceElevated.copy(alpha = 0.72f)
-                                    } else {
-                                        PianoSurfaceElevated
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(
-                                                if (station.isQuickMix) R.drawable.ic_icon_shuffle else R.drawable.ic_icon_radio
-                                            ),
-                                            contentDescription = null,
-                                            tint = if (isSelected) PianoCyan else TextSecondary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = station.name,
-                                            color = if (isSelected) PianoCyan else TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    }
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isSlop) "✨ AI PRO" else "CLI",
+                                        color = if (isSlop) PianoCyan else PianoGreen,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = MonoFontFamily
+                                    )
                                 }
+                                Text(
+                                    text = if (isSlop) "Autonomous Audio Cloud ✨" else "Pandora Radio Client",
+                                    fontFamily = BodyFontFamily,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        // Mode Switch & Action Icons
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // CLI / Material Toggle Button
+                            ElevatedButton(
+                                onClick = { playerManager.toggleCliMode() },
+                                colors = ButtonDefaults.elevatedButtonColors(
+                                    containerColor = if (state.isCliMode) PianoCyan else PianoSurfaceElevated,
+                                    contentColor = if (state.isCliMode) PianoOnAccent else PianoCyan
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
+                                    .testTag("toggle_cli_mode_btn")
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_icon_terminal),
+                                    contentDescription = "CLI Toggle",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (state.isCliMode) "M3 UI" else "Terminal",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
 
-                        if (isSlop) {
-                            AiSlopStatusBanner(
-                                isPlaying = state.isPlaying,
-                                isBuffering = state.isBuffering
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            if (!isTv) {
+                                CastButton(modifier = Modifier.size(48.dp))
+                            }
+
+                            IconButton(
+                                onClick = { showHistorySheet = true },
+                                modifier = Modifier
+                                    .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
+                                    .testTag("open_history_btn")
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_icon_history),
+                                    contentDescription = "History",
+                                    tint = TextSecondary
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showSettingsSheet = true },
+                                modifier = Modifier
+                                    .tvFocusHighlight(shape = CircleShape, scaleOnFocus = 1.1f)
+                                    .testTag("open_settings_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Settings",
+                                    tint = TextSecondary
+                                )
+                            }
                         }
-
-                        // Hero Now Playing Card
-                        NowPlayingCard(
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+            ) {
+                AnimatedContent(
+                    targetState = state.isCliMode,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "mode_switch_anim"
+                ) { isCli ->
+                    if (isCli) {
+                        CliTerminalView(
                             state = state,
-                            onTogglePlayPause = {
+                            onExecuteCommand = { cmd ->
                                 ensureServiceStarted()
-                                playerManager.togglePlayPause()
-                            },
-                            onSkipNext = {
-                                ensureServiceStarted()
-                                playerManager.skipNext()
-                            },
-                            onLoveTrack = {
-                                playerManager.loveCurrentTrack()
-                            },
-                            onBanTrack = {
-                                playerManager.banCurrentTrack()
-                            },
-                            onBookmarkTrack = {
-                                playerManager.bookmarkTrack()
-                            },
-                            onExplainTrack = {
-                                playerManager.requestExplanation()
-                                showExplainDialog = true
-                            },
-                            onSeek = { targetMs ->
-                                playerManager.seekTo(targetMs)
-                            },
-                            onOpenStationSelect = {
-                                showStationSheet = true
-                            },
-                            onTiredTrack = {
-                                val snoozedTitle = state.currentTrack?.title
-                                playerManager.tiredOfTrack()
-                                if (!snoozedTitle.isNullOrBlank()) {
-                                    Toast.makeText(
-                                        context,
-                                        "Snoozed \"$snoozedTitle\" for 30 days",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            playPauseFocusRequester = playPauseFocusRequester
+                                playerManager.executeTerminalCommand(cmd)
+                            }
                         )
+                    } else {
+                        // Material 3 UI Layout
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = horizontalPadding, vertical = if (isTv) 4.dp else 8.dp)
+                        ) {
+                            // Quick Station Selector Chips
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                stations.forEach { station ->
+                                    val isSelected = station.id == state.currentStation?.id
+                                    Surface(
+                                        modifier = Modifier
+                                            .tvFocusHighlight(shape = RoundedCornerShape(20.dp), scaleOnFocus = 1.05f)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .then(
+                                                if (isSlop && isSelected) {
+                                                    Modifier.border(
+                                                        width = 1.5.dp,
+                                                        brush = AiSlopGradients.borderBrush,
+                                                        shape = RoundedCornerShape(20.dp)
+                                                    )
+                                                } else {
+                                                    Modifier.border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) PianoCyan else PianoSurfaceBorder,
+                                                        shape = RoundedCornerShape(20.dp)
+                                                    )
+                                                }
+                                            )
+                                            .clickable {
+                                                ensureServiceStarted()
+                                                playerManager.selectStation(station, autoPlay = true)
+                                            }
+                                            .testTag("station_chip_${station.id}"),
+                                        color = if (isSelected) {
+                                            PianoCyan.copy(alpha = 0.16f)
+                                        } else if (isSlop) {
+                                            PianoSurfaceElevated.copy(alpha = 0.72f)
+                                        } else {
+                                            PianoSurfaceElevated
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(
+                                                    if (station.isQuickMix) R.drawable.ic_icon_shuffle else R.drawable.ic_icon_radio
+                                                ),
+                                                contentDescription = null,
+                                                tint = if (isSelected) PianoCyan else TextSecondary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = station.name,
+                                                color = if (isSelected) PianoCyan else TextPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                    }
+                                }
+                            }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (isSlop) {
+                                AiSlopStatusBanner(
+                                    isPlaying = state.isPlaying,
+                                    isBuffering = state.isBuffering
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            // Hero Now Playing Card
+                            NowPlayingCard(
+                                state = state,
+                                onTogglePlayPause = {
+                                    ensureServiceStarted()
+                                    playerManager.togglePlayPause()
+                                },
+                                onSkipNext = {
+                                    ensureServiceStarted()
+                                    playerManager.skipNext()
+                                },
+                                onLoveTrack = {
+                                    playerManager.loveCurrentTrack()
+                                },
+                                onBanTrack = {
+                                    playerManager.banCurrentTrack()
+                                },
+                                onBookmarkTrack = {
+                                    playerManager.bookmarkTrack()
+                                },
+                                onExplainTrack = {
+                                    playerManager.requestExplanation()
+                                    showExplainDialog = true
+                                },
+                                onSeek = { targetMs ->
+                                    playerManager.seekTo(targetMs)
+                                },
+                                onOpenStationSelect = {
+                                    showStationSheet = true
+                                },
+                                onTiredTrack = {
+                                    val snoozedTitle = state.currentTrack?.title
+                                    playerManager.tiredOfTrack()
+                                    if (!snoozedTitle.isNullOrBlank()) {
+                                        Toast.makeText(
+                                            context,
+                                            "Snoozed \"$snoozedTitle\" for 30 days",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                playPauseFocusRequester = playPauseFocusRequester
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
                     }
                 }
             }
         }
-    }
-    }
+        }
 
-    // Station Selection Sheet
-    if (showStationSheet) {
-        StationSelectionSheet(
-            sheetState = stationSheetState,
-            stations = stations,
-            currentStationId = state.currentStation?.id,
-            isPlaying = state.isPlaying,
-            onDismiss = { showStationSheet = false },
-            onSelectStation = { station ->
-                ensureServiceStarted()
-                playerManager.selectStation(station, autoPlay = true)
-            },
-            onCreateStation = { name, seed ->
-                ensureServiceStarted()
-                playerManager.createCustomStation(name, seed)
-            },
-            onDeleteStation = { id ->
-                playerManager.deleteStation(id)
-            },
-            onToggleQuickMix = { id ->
-                playerManager.toggleStationQuickMix(id)
-            }
-        )
-    }
-
-    // History Sheet
-    if (showHistorySheet) {
-        HistorySheet(
-            sheetState = historySheetState,
-            history = state.history,
-            lovedTrackIds = state.lovedTrackIds,
-            bannedTrackIds = state.bannedTrackIds,
-            onDismiss = { showHistorySheet = false },
-            onPlayTrack = { track ->
-                ensureServiceStarted()
-                playerManager.playTrack(track)
-            },
-            onToggleLove = { track ->
-                playerManager.loveTrack(track)
-            }
-        )
-    }
-
-    // Settings Sheet
-    if (showSettingsSheet) {
-        SettingsSheet(
-            sheetState = settingsSheetState,
-            onDismiss = { showSettingsSheet = false },
-            onShowSavedToast = {
-                val msg = if (state.isUserLoggedIn) {
-                    "Connected to Pandora as ${state.userEmail}"
-                } else {
-                    "Pianobar settings saved"
+        // Station Selection Sheet
+        if (showStationSheet) {
+            StationSelectionSheet(
+                sheetState = stationSheetState,
+                stations = stations,
+                currentStationId = state.currentStation?.id,
+                isPlaying = state.isPlaying,
+                onDismiss = { showStationSheet = false },
+                onSelectStation = { station ->
+                    ensureServiceStarted()
+                    playerManager.selectStation(station, autoPlay = true)
+                },
+                onCreateStation = { name, seed ->
+                    ensureServiceStarted()
+                    playerManager.createCustomStation(name, seed)
+                },
+                onDeleteStation = { id ->
+                    playerManager.deleteStation(id)
+                },
+                onToggleQuickMix = { id ->
+                    playerManager.toggleStationQuickMix(id)
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
+            )
+        }
 
-    // Explain Dialog
-    if (showExplainDialog) {
-        ExplainSongDialog(
-            track = state.currentTrack,
-            stationName = state.currentStation?.name ?: "QuickMix",
-            isLoading = state.isExplaining,
-            errorMessage = state.explainError,
-            onRetry = { playerManager.requestExplanation() },
-            onDismiss = { showExplainDialog = false }
-        )
-    }
+        // History Sheet
+        if (showHistorySheet) {
+            HistorySheet(
+                sheetState = historySheetState,
+                history = state.history,
+                lovedTrackIds = state.lovedTrackIds,
+                bannedTrackIds = state.bannedTrackIds,
+                onDismiss = { showHistorySheet = false },
+                onPlayTrack = { track ->
+                    ensureServiceStarted()
+                    playerManager.playTrack(track)
+                },
+                onToggleLove = { track ->
+                    playerManager.loveTrack(track)
+                }
+            )
+        }
 
-    // Require Login Dialog if not authenticated
-    if (!state.isUserLoggedIn) {
-        LoginDialog(
-            isLoading = state.isBuffering,
-            errorMessage = state.error,
-            onLogin = { email, pass ->
-                playerManager.saveAndLoginAccount(
-                    user = email,
-                    pass = pass,
-                    highQuality = state.isHighQualityAudio
-                )
-            }
-        )
-    }
+        // Settings Sheet
+        if (showSettingsSheet) {
+            SettingsSheet(
+                sheetState = settingsSheetState,
+                onDismiss = { showSettingsSheet = false },
+                onShowSavedToast = {
+                    val msg = if (state.isUserLoggedIn) {
+                        "Connected to Pandora as ${state.userEmail}"
+                    } else {
+                        "Pianobar settings saved"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        // Explain Dialog
+        if (showExplainDialog) {
+            ExplainSongDialog(
+                track = state.currentTrack,
+                stationName = state.currentStation?.name ?: "QuickMix",
+                isLoading = state.isExplaining,
+                errorMessage = state.explainError,
+                onRetry = { playerManager.requestExplanation() },
+                onDismiss = { showExplainDialog = false }
+            )
+        }
+
+        // Require Login Dialog if not authenticated
+        if (!state.isUserLoggedIn) {
+            LoginDialog(
+                isLoading = state.isBuffering,
+                errorMessage = state.error,
+                onLogin = { email, pass ->
+                    playerManager.saveAndLoginAccount(
+                        user = email,
+                        pass = pass,
+                        highQuality = state.isHighQualityAudio
+                    )
+                }
+            )
+        }
 }

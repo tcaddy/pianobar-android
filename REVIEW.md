@@ -38,7 +38,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | done |
 | UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
 | UI-2 | UI | DESIGN.md forbids gradients and sparkles, then the AI Slop theme adds them | Low | done |
-| UI-3 | UI | Formatting and indentation drift in large composables | Low | open |
+| UI-3 | UI | Formatting and indentation drift in large composables | Low | done |
 | UI-4 | UI | Inconsistent default bitrate strings ("AAC 192 kbps" vs "AAC 192k") | Low | done |
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | done |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
@@ -624,8 +624,12 @@ files mix 2-space and 4-space indentation.
 **Suggested fix:** Add `.editorconfig` (see REPO-1) and run a formatter
 (ktfmt or ktlint) over the tree in one formatting-only commit.
 
-**Verification:** Formatter check passes in CI or locally. No logic changes in
-the diff.
+**Result:** Reindented the `Scaffold` block in `PianobarScreen` and the CLI
+shortcuts `Surface` block in `SettingsSheet`. The diff is whitespace only
+(`git diff -w` is empty). A formatter plugin is still not added (see REPO-1).
+
+**Verification:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes.
+No logic changes in the diff.
 
 ---
 
