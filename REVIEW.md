@@ -26,7 +26,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | BUG-5 | Behaviour | Service uses `START_STICKY` but only calls `startForeground` for `ACTION_START` | Medium | done |
 | BUG-6 | Behaviour | Encryption failure silently becomes an empty password | Medium | done |
 | SEC-1 | Security | API client keeps the plaintext password in memory and logs response bodies | Medium | done |
-| SEC-2 | Honesty | "Secure Enclave" name and docs overstate StrongBox/TEE fallback | Low | open |
+| SEC-2 | Honesty | "Secure Enclave" name and docs overstate StrongBox/TEE fallback | Low | done |
 | ARCH-1 | Architecture | `PianobarPlayerManager` is a 1,844-line God object | High | open |
 | ARCH-2 | Architecture | `PianobarWidgetProvider` is a 625-line provider with static caches | Medium | open |
 | ARCH-3 | Architecture | Artwork fetch, retry, and theming are written twice | Medium | open |
@@ -286,7 +286,7 @@ WireMock error test checks what is logged.
 ### SEC-2: "Secure Enclave" name and docs overstate the hardware guarantee
 
 **Priority:** Low
-**Status:** open
+**Status:** done
 **Evidence:** The class is `SecureEnclaveKeyStore`, its KDoc says keys never
 leave "physical hardware isolation", and the settings UI says "Encrypted in
 Hardware Secure Enclave". Android has no Secure Enclave. It has the Android
@@ -301,6 +301,12 @@ reviewers may trust a hardware guarantee the fallback does not provide.
 "Android Keystore (StrongBox when available, TEE fallback)". Use the real
 backing (`StrongBox` or `TEE`) in the settings text, or keep the text simple:
 "Encrypted with Android Keystore (AES-256-GCM)".
+
+**Result:** Renamed `SecureEnclaveKeyStore` to `KeystoreSecretStore` and kept the
+key alias so existing saved secrets still decrypt. Class docs, log tag, and
+messages now say StrongBox when available and TEE keymaster fallback. Settings
+text now says "Encrypted with Android Keystore (AES-256-GCM)". README and
+AGENTS.md updated.
 
 **Verification:** Read the settings text and class docs. No "Secure Enclave"
 claims remain.
