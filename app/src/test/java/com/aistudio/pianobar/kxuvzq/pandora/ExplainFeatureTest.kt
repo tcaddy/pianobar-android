@@ -185,11 +185,11 @@ class ExplainFeatureTest {
         val auth = api.loginAndFetchStations("listener@example.com", "secret")
         assertTrue(auth is PandoraAuthResult.Success)
 
-        val tracks = api.fetchStationPlaylist("station-tok")
+        val tracks = api.fetchStationPlaylist("station-tok").valueOrNull!!
         assertEquals(1, tracks.size)
         assertEquals("", tracks.first().musicGenomeExplanation)
 
-        val explanation = api.explainTrack(tracks.first().id)
+        val explanation = api.explainTrack(tracks.first().id).valueOrNull
         assertEquals("tok-123", capturedTrackToken.get())
         assertTrue(capturedQuery.get().contains("method=track.explainTrack"))
         assertEquals(
@@ -211,7 +211,7 @@ class ExplainFeatureTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         api.loginAndFetchStations("listener@example.com", "secret")
 
-        val explanation = api.explainTrack("tok-expired-test")
+        val explanation = api.explainTrack("tok-expired-test").valueOrNull
         assertEquals(
             "We're playing this track because it features acoustic piano and slow tempo.",
             explanation
@@ -231,8 +231,8 @@ class ExplainFeatureTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         api.loginAndFetchStations("listener@example.com", "secret")
 
-        assertNull(api.explainTrack("tok-1"))
-        assertNull(api.explainTrack("tok-2"))
+        assertNull(api.explainTrack("tok-1").valueOrNull)
+        assertNull(api.explainTrack("tok-2").valueOrNull)
     }
 
     @Test

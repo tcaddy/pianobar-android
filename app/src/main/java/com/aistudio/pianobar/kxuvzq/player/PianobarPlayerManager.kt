@@ -487,7 +487,7 @@ class PianobarPlayerManager internal constructor(
                         liveTracks = pandoraApiClient.fetchStationPlaylist(
                             station.id,
                             highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
-                        )
+                        ).valueOrNull ?: emptyList()
                         lastError = null
                         if (liveTracks.isNotEmpty()) break
                     } catch (e: Exception) {
@@ -563,7 +563,7 @@ class PianobarPlayerManager internal constructor(
                     val moreTracks = pandoraApiClient.fetchStationPlaylist(
                         stationId,
                         highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
-                    )
+                    ).valueOrNull ?: emptyList()
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
                         addLog("[i]", "Replenished playlist with ${moreTracks.size} additional tracks from Pandora.", LogType.INFO)
@@ -1287,7 +1287,7 @@ class PianobarPlayerManager internal constructor(
         scope.launch {
             var callbackMessage = ""
             try {
-                val liveExplanation = pandoraApiClient.explainTrack(track.id)
+                val liveExplanation = pandoraApiClient.explainTrack(track.id).valueOrNull
                 if (!liveExplanation.isNullOrBlank()) {
                     _state.update { current ->
                         val updatedTrack = if (current.currentTrack?.id == track.id) {
@@ -1366,23 +1366,23 @@ class PianobarPlayerManager internal constructor(
             return
         }
         scope.launch {
-            val musicToken = pandoraApiClient.searchMusicToken(seed)
+            val musicToken = pandoraApiClient.searchMusicToken(seed).valueOrNull
             if (musicToken == null) {
                 addLog("[!]", "No Pandora match found for \"$seed\".", LogType.WARNING)
                 return@launch
             }
-            val created = pandoraApiClient.createStation(musicToken)
+            val created = pandoraApiClient.createStation(musicToken).valueOrNull
             if (created == null) {
                 addLog("[!]", "Could not create Pandora station for \"$seed\".", LogType.WARNING)
                 return@launch
             }
             val desiredName = name.trim()
             val shouldRename = desiredName.isNotBlank() && desiredName != created.name
-            val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName)
+            val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName).isSuccess
             if (shouldRename && !renamed) {
                 addLog("[!]", "Station created, but Pandora rejected the name \"$desiredName\".", LogType.WARNING)
             }
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations().valueOrNull ?: emptyList())
             val fallbackStation = created.copy(name = if (renamed) desiredName else created.name)
             _stations.value = if (refreshed.isNotEmpty()) {
                 refreshed
@@ -1407,12 +1407,12 @@ class PianobarPlayerManager internal constructor(
             return
         }
         scope.launch {
-            if (!pandoraApiClient.deleteStation(stationId)) {
+            if (!pandoraApiClient.deleteStation(stationId).isSuccess) {
                 addLog("[!]", "Pandora rejected the request to delete \"${station.name}\".", LogType.WARNING)
                 return@launch
             }
             stationPlaylistQueues.remove(stationId)
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations().valueOrNull ?: emptyList())
             val remaining = if (refreshed.isNotEmpty()) {
                 refreshed
             } else {
@@ -1458,11 +1458,11 @@ class PianobarPlayerManager internal constructor(
         val include = stationId !in currentIncluded
         val updatedIds = if (include) currentIncluded + stationId else currentIncluded - stationId
         scope.launch {
-            if (!pandoraApiClient.setQuickMix(updatedIds)) {
+            if (!pandoraApiClient.setQuickMix(updatedIds).isSuccess) {
                 addLog("[!]", "Pandora rejected the QuickMix update.", LogType.WARNING)
                 return@launch
             }
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations(pandoraApiClient.fetchUserStations().valueOrNull ?: emptyList())
             _stations.value = if (refreshed.isNotEmpty()) {
                 refreshed
             } else {
