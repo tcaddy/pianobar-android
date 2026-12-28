@@ -28,7 +28,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -199,6 +201,48 @@ class PianobarPlaybackServiceTest {
         assertEquals(android.app.Service.START_NOT_STICKY, result)
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         assertNotNull(Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID))
+    }
+
+    @Test
+    fun progressTicks_doNotRebuildNotificationOrMetadata() {
+        playerManager.setStateForTesting {
+            PlayerState(
+                currentStation = sampleStation(),
+                currentTrack = sampleTrack("t-tick", "Song One", "Artist One"),
+                isPlaying = true,
+                isUserLoggedIn = true
+            )
+        }
+        val service = startService()
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notificationBefore = Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID)
+        val metadataBefore = service.getMediaMetadataForTesting()
+        assertNotNull(notificationBefore)
+        assertNotNull(metadataBefore)
+
+        playerManager.setStateForTesting { it.copy(currentPositionMs = 42_000L) }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertSame(
+            "Progress ticks must not rebuild the notification",
+            notificationBefore,
+            Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID)
+        )
+        assertSame(
+            "Progress ticks must not rebuild MediaMetadata",
+            metadataBefore,
+            service.getMediaMetadataForTesting()
+        )
+        assertEquals(42_000L, service.getMediaPlaybackStateForTesting()?.position)
+
+        playerManager.setStateForTesting { it.copy(isPlaying = false) }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotSame(
+            "Play state change must rebuild the notification",
+            notificationBefore,
+            Shadows.shadowOf(nm).getNotification(PianobarPlaybackService.NOTIFICATION_ID)
+        )
     }
 
     @Test

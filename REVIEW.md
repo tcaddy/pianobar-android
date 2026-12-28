@@ -31,7 +31,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-2 | Architecture | `PianobarWidgetProvider` is a 625-line provider with static caches | Medium | open |
 | ARCH-3 | Architecture | Artwork fetch, retry, and theming are written twice | Medium | open |
 | ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | in progress |
-| ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | open |
+| ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | done |
 | ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | open |
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
@@ -43,7 +43,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | BUILD-1 | Build | Unused dependencies and unused Compose preview dependency | Low | done |
 | BUILD-2 | Build | Version pins in three places, `foojay` plugin version inline | Low | wontfix |
 | BUILD-3 | Build | Legacy AI Studio constraints and pins still shape the build and docs | Low | done |
-| CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | in progress |
+| CI-1 | CI | Actions are pinned to mutable tags, not commit SHAs | Medium | done |
 | CI-2 | CI | `trust-audit` inlines Exodus logic that already exists in a script | Low | done |
 | CI-3 | CI | CI repeats keystore and `chmod` steps in three jobs, has no job timeouts | Low | done |
 | CI-4 | CI | No coverage gate, no on-device test job | Low | open |
@@ -436,7 +436,7 @@ that a 500, a 1002 auth error, and a network error are distinct results.
 ### ARCH-5: Every progress tick rebuilds the notification and MediaMetadata
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `startProgressTracker()` updates `currentPositionMs` and calls
 `notifyState()` every `PROGRESS_POLL_INTERVAL_MS` (500 ms). The playback
 service collects `playerManager.state` and, on every emission, calls
@@ -453,9 +453,16 @@ station, play/pause, buffering, theme, login). Keep position updates on a
 separate flow for the media session playback state (or update only when the
 second changes).
 
-**Verification:** A service test counts `notify`/metadata calls during a few
-progress updates and expects only position-driven updates to skip the
-notification.
+**Result:** `PianobarPlaybackService` now rebuilds artwork, metadata, and the
+notification only when track, station, duration, theme, play state, or
+buffering state changes. Position-only and log updates still refresh the
+MediaSession playback state. Artwork retry checks still run on every emission.
+Test: `progressTicks_doNotRebuildNotificationOrMetadata` in
+`PianobarPlaybackServiceTest`.
+
+**Verification:** The test sends a position-only state update and checks that
+the notification and `MediaMetadata` objects are unchanged. A play state change
+still rebuilds the notification.
 
 ---
 
@@ -761,7 +768,7 @@ and the `pin-guard` job are gone or replaced by a plain CI check.
 ### CI-1: Actions are pinned to mutable tags, not commit SHAs
 
 **Priority:** Medium
-**Status:** in progress
+**Status:** done
 **Evidence:** `.github/workflows/android-ci.yml` references
 `actions/checkout@v7.0.1`, `actions/setup-java@v6.3.0`,
 `android-actions/setup-android@v4.0.4`, `gradle/actions/setup-gradle@v6.5.0`,
@@ -774,7 +781,7 @@ SHA pins make the workflow reproducible.
 **Suggested fix:** Pin every `uses:` to a full commit SHA with a version
 comment, and enable Renovate `pinDigests` for `github-actions`.
 
-**Result:** `renovate.json` now sets `pinDigests: true` on the `github-actions` rule, so Renovate will open the SHA-pin PR. Mark done after that PR merges.
+**Result:** `renovate.json` sets `pinDigests: true` on the `github-actions` rule. Renovate PR #101 pinned all `uses:` entries in `.github/workflows/android-ci.yml` and `.github/actions/android-setup/action.yml` to 40-character commit SHAs with version comments.
 
 **Verification:** Every `uses:` line has a 40-character SHA. Renovate still
 raises update PRs.
