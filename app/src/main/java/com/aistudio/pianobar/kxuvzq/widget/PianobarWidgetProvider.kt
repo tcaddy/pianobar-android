@@ -468,14 +468,15 @@ class PianobarWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_btn_play_pause, "setBackgroundResource", playBtnBgResForTheme(palette.id))
 
             val track = state.currentTrack
-            val stationName = state.currentStation?.name ?: "QuickMix"
+            val stationName = state.currentStation?.name ?: context.getString(R.string.station_quickmix_name)
             val title = track?.title ?: context.getString(R.string.widget_default_title)
-            val artist = track?.artist ?: "Pandora Radio Client"
+            val artist = track?.artist ?: context.getString(R.string.app_subtitle)
+            val artistStation = context.getString(R.string.track_artist_album, artist, stationName)
             val subtitle = when {
-                track != null -> "$artist • $stationName"
+                track != null -> artistStation
                 !state.isUserLoggedIn -> context.getString(R.string.widget_subtitle_sign_in)
-                state.isBuffering -> "Tuning $stationName..."
-                else -> "$artist • $stationName"
+                state.isBuffering -> context.getString(R.string.widget_subtitle_tuning, stationName)
+                else -> artistStation
             }
 
             views.setTextViewText(R.id.widget_title, title)
@@ -485,8 +486,14 @@ class PianobarWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_subtitle, palette.textSecondary.toArgb())
 
             if (!isCompact) {
-                val subtextPrefix = if (isSlop) "✨ pianobar" else "pianobar"
-                val subtext = "$subtextPrefix • ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}"
+                val subtextPrefix = context.getString(
+                    if (isSlop) R.string.brand_pianobar_slop else R.string.brand_pianobar
+                )
+                val subtext = context.getString(
+                    R.string.track_artist_album,
+                    subtextPrefix,
+                    track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE
+                )
                 views.setTextViewText(R.id.widget_subtext, subtext)
                 views.setTextColor(
                     R.id.widget_subtext,

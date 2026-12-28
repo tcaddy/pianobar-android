@@ -107,7 +107,7 @@ fun LoginDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = ">_",
+                        text = stringResource(R.string.terminal_prompt_icon),
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         color = PianoGreen,

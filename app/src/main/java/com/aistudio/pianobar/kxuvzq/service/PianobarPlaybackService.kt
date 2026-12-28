@@ -457,7 +457,7 @@ class PianobarPlaybackService : MediaBrowserService() {
     }
 
     private fun updateMediaMetadata(track: Track?, state: PlayerState, artwork: Bitmap?) {
-        val stationName = state.currentStation?.name ?: "Pianobar Radio"
+        val stationName = state.currentStation?.name ?: getString(R.string.notification_default_station)
         val palette = PianobarThemes.fromId(state.themeId)
         val themedBitmap = artwork
             ?: currentArtworkBitmap
@@ -469,8 +469,8 @@ class PianobarPlaybackService : MediaBrowserService() {
                 cornerRadiusRatio = 0.08f
             )
 
-        val title = track?.title ?: "Pianobar"
-        val artist = track?.artist ?: "Pandora Radio Client"
+        val title = track?.title ?: getString(R.string.app_name)
+        val artist = track?.artist ?: getString(R.string.app_subtitle)
         val album = track?.album ?: stationName
         val bitrate = track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE
 
@@ -479,8 +479,8 @@ class PianobarPlaybackService : MediaBrowserService() {
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
             .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, "$artist • $stationName")
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, "Pianobar Pandora Client • $bitrate")
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, getString(R.string.track_artist_album, artist, stationName))
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, getString(R.string.media_metadata_description, bitrate))
             .putLong(MediaMetadata.METADATA_KEY_DURATION, state.durationMs)
             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, themedBitmap)
             .putBitmap(MediaMetadata.METADATA_KEY_ART, themedBitmap)
@@ -580,15 +580,15 @@ class PianobarPlaybackService : MediaBrowserService() {
         )
 
         val track = state.currentTrack
-        val title = track?.title ?: "Pianobar"
-        val artist = track?.artist ?: "Pandora Radio Client"
-        val stationName = state.currentStation?.name ?: "QuickMix"
+        val title = track?.title ?: getString(R.string.app_name)
+        val artist = track?.artist ?: getString(R.string.app_subtitle)
+        val stationName = state.currentStation?.name ?: getString(R.string.station_quickmix_name)
 
         val isPlaying = state.isPlaying
 
         // Action 0: Play/Pause action button
         val playPauseIconRes = if (isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
-        val playPauseLabel = if (isPlaying) "Pause (p)" else "Play (p)"
+        val playPauseLabel = getString(if (isPlaying) R.string.action_pause else R.string.action_play)
         val playPauseAction = Notification.Action.Builder(
             Icon.createWithResource(this, playPauseIconRes),
             playPauseLabel,
@@ -598,14 +598,14 @@ class PianobarPlaybackService : MediaBrowserService() {
         // Action 1: Skip Next action button
         val nextAction = Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_notif_skip),
-            "Skip (n)",
+            getString(R.string.action_skip),
             nextPendingIntent
         ).build()
 
         // Action 2: Stop / Close action
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_notif_close),
-            "Close",
+            getString(R.string.action_close),
             stopPendingIntent
         ).build()
 
@@ -622,7 +622,9 @@ class PianobarPlaybackService : MediaBrowserService() {
         mediaSession?.let { mediaStyle.setMediaSession(it.sessionToken) }
 
         val palette = PianobarThemes.fromId(state.themeId)
-        val subtextPrefix = if (palette.id == AiSlopPalette.id) "✨ pianobar" else "pianobar"
+        val subtextPrefix = getString(
+            if (palette.id == AiSlopPalette.id) R.string.brand_pianobar_slop else R.string.brand_pianobar
+        )
 
         val largeArt = currentArtworkBitmap
             ?: PianobarArtworkRenderer.renderThemedArtwork(
@@ -634,8 +636,8 @@ class PianobarPlaybackService : MediaBrowserService() {
             )
 
         builder.setContentTitle(title)
-            .setContentText("$artist • $stationName")
-            .setSubText("$subtextPrefix • ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}")
+            .setContentText(getString(R.string.track_artist_album, artist, stationName))
+            .setSubText(getString(R.string.track_artist_album, subtextPrefix, track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE))
             .setSmallIcon(R.drawable.ic_notif_music)
             .setColor(palette.accent.toArgb())
             .setLargeIcon(largeArt)

@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -109,13 +110,13 @@ internal fun NowPlayingStationChip(
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_icon_radio),
-                contentDescription = "Station",
+                contentDescription = stringResource(R.string.cd_station),
                 tint = PianoCyan,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = state.currentStation?.name ?: "Select Station",
+                text = state.currentStation?.name ?: stringResource(R.string.now_playing_select_station),
                 color = TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -125,9 +126,15 @@ internal fun NowPlayingStationChip(
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = if (isSlop) {
-                    "• ✨ ${state.currentStation?.genre ?: "Neural Mix"}"
+                    stringResource(
+                        R.string.now_playing_genre_slop_format,
+                        state.currentStation?.genre ?: stringResource(R.string.now_playing_genre_slop_default)
+                    )
                 } else {
-                    "• ${state.currentStation?.genre ?: "Pianobar"}"
+                    stringResource(
+                        R.string.now_playing_genre_format,
+                        state.currentStation?.genre ?: stringResource(R.string.now_playing_genre_default)
+                    )
                 },
                 color = TextSecondary,
                 fontSize = 12.sp,
@@ -193,7 +200,7 @@ internal fun NowPlayingArtwork(
                     .data(artworkUrl)
                     .crossfade(true)
                     .build(),
-                contentDescription = "Album Artwork",
+                contentDescription = stringResource(R.string.cd_album_artwork),
                 modifier = Modifier
                     .matchParentSize()
                     .testTag("album_artwork_image"),
@@ -208,7 +215,7 @@ internal fun NowPlayingArtwork(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_notif_music),
-                    contentDescription = "Generic Music Note",
+                    contentDescription = stringResource(R.string.cd_generic_music_note),
                     tint = TextSecondary,
                     modifier = Modifier.size(64.dp)
                 )
@@ -231,7 +238,11 @@ internal fun NowPlayingArtwork(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
-                text = if (isSlop) "⚡ ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}" else (track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE),
+                text = if (isSlop) {
+                    stringResource(R.string.now_playing_bitrate_slop, track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE)
+                } else {
+                    track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE
+                },
                 color = if (isSlop) PianoPurple else TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
@@ -267,8 +278,11 @@ internal fun NowPlayingMetadata(
     val track = state.currentTrack
     Column(horizontalAlignment = alignment) {
         Text(
-            text = track?.title
-                ?: if (state.isBuffering) "Loading Track..." else (state.currentStation?.name ?: "Select a Station to Play"),
+            text = track?.title ?: if (state.isBuffering) {
+                stringResource(R.string.now_playing_loading_title)
+            } else {
+                state.currentStation?.name ?: stringResource(R.string.now_playing_select_station_play)
+            },
             style = if (isSlop) {
                 TextStyle(
                     brush = AiSlopGradients.textBrush,
@@ -292,8 +306,11 @@ internal fun NowPlayingMetadata(
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = track?.artist
-                ?: if (state.isBuffering) "Retrieving metadata from Pandora..." else "Pianobar",
+            text = track?.artist ?: if (state.isBuffering) {
+                stringResource(R.string.now_playing_loading_artist)
+            } else {
+                stringResource(R.string.app_name)
+            },
             fontFamily = BodyFontFamily,
             color = PianoCyan,
             fontSize = 15.sp,
@@ -308,13 +325,13 @@ internal fun NowPlayingMetadata(
                     val album = track.album.trim()
                     val year = track.year.trim()
                     when {
-                        album.isNotBlank() && year.isNotBlank() -> "$album ($year)"
+                        album.isNotBlank() && year.isNotBlank() -> stringResource(R.string.now_playing_album_year, album, year)
                         album.isNotBlank() -> album
                         year.isNotBlank() -> year
-                        else -> state.currentStation?.genre ?: "Music Genome Stream"
+                        else -> state.currentStation?.genre ?: stringResource(R.string.now_playing_default_album)
                     }
                 }
-                else -> state.currentStation?.genre ?: "Music Genome Stream"
+                else -> state.currentStation?.genre ?: stringResource(R.string.now_playing_default_album)
             },
             color = TextSecondary,
             fontSize = 13.sp,
@@ -429,7 +446,7 @@ internal fun NowPlayingTransportRow(
         ) {
             Icon(
                 imageVector = if (isLoved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = "Love Song (+)",
+                contentDescription = stringResource(R.string.cd_love_song),
                 tint = if (isLoved) PianoRed else TextSecondary,
                 modifier = Modifier.size(26.dp)
             )
@@ -446,7 +463,7 @@ internal fun NowPlayingTransportRow(
                 imageVector = ImageVector.vectorResource(
                     if (isBanned) R.drawable.ic_icon_thumb_down else R.drawable.ic_icon_thumb_down_outlined
                 ),
-                contentDescription = "Ban Song (-)",
+                contentDescription = stringResource(R.string.cd_ban_song),
                 tint = if (isBanned) PianoRed else TextSecondary,
                 modifier = Modifier.size(24.dp)
             )
@@ -505,7 +522,7 @@ internal fun NowPlayingTransportRow(
                     } else {
                         Icons.Default.PlayArrow
                     },
-                    contentDescription = if (state.isPlaying) "Pause (p)" else "Play (p)",
+                    contentDescription = stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_play),
                     modifier = Modifier.size(36.dp)
                 )
             }
@@ -520,7 +537,7 @@ internal fun NowPlayingTransportRow(
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_notif_skip),
-                contentDescription = "Skip Song (n)",
+                contentDescription = stringResource(R.string.cd_skip_song),
                 tint = TextPrimary,
                 modifier = Modifier.size(30.dp)
             )
@@ -536,7 +553,7 @@ internal fun NowPlayingTransportRow(
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_icon_snooze),
-                contentDescription = "I'm tired of this song (t)",
+                contentDescription = stringResource(R.string.cd_tired_song),
                 tint = if (track != null) TextSecondary else TextSecondary.copy(alpha = 0.4f),
                 modifier = Modifier.size(24.dp)
             )
@@ -575,13 +592,13 @@ internal fun NowPlayingExplainButton(
         ) {
             Icon(
                 imageVector = Icons.Default.Info,
-                contentDescription = "Why is this playing? (e)",
+                contentDescription = stringResource(R.string.cd_explain_song),
                 tint = if (enabled) PianoCyan else TextSecondary.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Why is this playing?",
+                text = stringResource(R.string.now_playing_explain_button),
                 fontFamily = BodyFontFamily,
                 color = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f),
                 fontSize = 13.sp,
@@ -591,7 +608,7 @@ internal fun NowPlayingExplainButton(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "(e)",
+                text = stringResource(R.string.now_playing_key_e),
                 color = if (enabled) TextSecondary else TextSecondary.copy(alpha = 0.4f),
                 fontSize = 11.sp,
                 fontFamily = MonoFontFamily
@@ -640,7 +657,7 @@ internal fun NowPlayingBookmarkButton(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (isBookmarked) "Bookmarked" else "Bookmark this song",
+                text = stringResource(if (isBookmarked) R.string.now_playing_bookmarked else R.string.now_playing_bookmark_button),
                 fontFamily = BodyFontFamily,
                 color = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f),
                 fontSize = 13.sp,
@@ -650,7 +667,7 @@ internal fun NowPlayingBookmarkButton(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "(b)",
+                text = stringResource(R.string.now_playing_key_b),
                 color = if (enabled) TextSecondary else TextSecondary.copy(alpha = 0.4f),
                 fontSize = 11.sp,
                 fontFamily = MonoFontFamily

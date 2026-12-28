@@ -4,11 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.security.KeystoreFailure
 import com.aistudio.pianobar.kxuvzq.security.KeystoreSecretStore
 
 class PianobarPreferences(
-    context: Context,
+    private val context: Context,
     private val encryptSecret: (String) -> String = KeystoreSecretStore::encrypt,
     private val decryptSecret: (String) -> String = KeystoreSecretStore::decrypt
 ) {
@@ -56,7 +57,7 @@ class PianobarPreferences(
                     remove(KEY_ENCRYPTED_SECRET)
                     putBoolean(KEY_IS_LOGGED_IN, false)
                 }
-                credentialError = "Saved password could not be read. Please sign in again."
+                credentialError = context.getString(R.string.prefs_error_read)
                 ""
             }
         }
@@ -74,7 +75,7 @@ class PianobarPreferences(
                     remove(KEY_ENCRYPTED_SECRET)
                     putBoolean(KEY_IS_LOGGED_IN, false)
                 }
-                credentialError = "Could not save password securely. Please sign in again."
+                credentialError = context.getString(R.string.prefs_error_save)
                 return
             }
             credentialError = null
@@ -115,7 +116,7 @@ class PianobarPreferences(
                     putBoolean(KEY_IS_LOGGED_IN, false)
                     putBoolean(KEY_HIGH_QUALITY, highQuality)
                 }
-                credentialError = "Could not save password securely. Please sign in again."
+                credentialError = context.getString(R.string.prefs_error_save)
                 return false
             }
         } else ""

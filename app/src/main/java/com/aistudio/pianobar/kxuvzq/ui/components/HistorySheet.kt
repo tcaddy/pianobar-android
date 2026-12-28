@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -102,13 +104,13 @@ fun HistorySheet(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Song History",
+                        text = stringResource(R.string.history_title),
                         color = TextPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${history.size} tracks played during this session",
+                        text = pluralStringResource(R.plurals.history_count, history.size, history.size),
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -137,12 +139,12 @@ fun HistorySheet(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "No history yet",
+                            text = stringResource(R.string.history_empty_title),
                             color = TextPrimary,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Songs will appear here as you stream radio stations.",
+                            text = stringResource(R.string.history_empty_body),
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
@@ -207,7 +209,7 @@ fun HistorySheet(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "${track.artist} • ${track.album}",
+                                        text = stringResource(R.string.track_artist_album, track.artist, track.album),
                                         color = TextSecondary,
                                         fontSize = 12.sp
                                     )
@@ -221,7 +223,7 @@ fun HistorySheet(
                                 ) {
                                     Icon(
                                         imageVector = if (isLoved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = "Love",
+                                        contentDescription = stringResource(R.string.history_cd_love),
                                         tint = if (isLoved) PianoRed else TextSecondary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -230,7 +232,7 @@ fun HistorySheet(
                                 if (isBanned) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_icon_thumb_down),
-                                        contentDescription = "Banned",
+                                        contentDescription = stringResource(R.string.history_cd_banned),
                                         tint = PianoRed,
                                         modifier = Modifier
                                             .padding(start = 4.dp)

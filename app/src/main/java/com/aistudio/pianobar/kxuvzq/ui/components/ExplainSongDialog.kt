@@ -29,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.aistudio.pianobar.kxuvzq.ui.tvFocusHighlight
 import com.aistudio.pianobar.kxuvzq.ui.theme.BodyFontFamily
@@ -89,7 +91,7 @@ fun ExplainSongDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "e",
+                                text = stringResource(R.string.explain_icon_letter),
                                 fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = PianoGreen,
@@ -99,14 +101,14 @@ fun ExplainSongDialog(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Song Explanation",
+                                text = stringResource(R.string.explain_title),
                                 fontFamily = DisplayFontFamily,
                                 color = TextPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Music Genome Project attributes",
+                                text = stringResource(R.string.explain_subtitle),
                                 fontFamily = BodyFontFamily,
                                 color = TextSecondary,
                                 fontSize = 12.sp
@@ -123,7 +125,7 @@ fun ExplainSongDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.action_close),
                             tint = TextSecondary
                         )
                     }
@@ -141,19 +143,19 @@ fun ExplainSongDialog(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "\"${track.title}\"",
+                            text = stringResource(R.string.explain_track_title_quote, track.title),
                             color = TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${track.artist} • ${track.album}",
+                            text = stringResource(R.string.track_artist_album, track.artist, track.album),
                             color = TextSecondary,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Station: $stationName",
+                            text = stringResource(R.string.explain_station, stationName),
                             color = PianoCyan,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
@@ -164,7 +166,7 @@ fun ExplainSongDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Genome Attributes & Selection Reasoning:",
+                    text = stringResource(R.string.explain_section_header),
                     color = TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
@@ -196,7 +198,7 @@ fun ExplainSongDialog(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Querying Pandora Music Genome...",
+                                    text = stringResource(R.string.explain_loading),
                                     color = TextSecondary,
                                     fontSize = 13.sp,
                                     fontFamily = MonoFontFamily
@@ -218,7 +220,7 @@ fun ExplainSongDialog(
                         else -> {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    text = errorMessage ?: "No explanation provided by Pandora for this track.",
+                                    text = errorMessage ?: stringResource(R.string.explain_empty),
                                     fontFamily = BodyFontFamily,
                                     color = TextSecondary,
                                     fontSize = 13.sp,
@@ -239,7 +241,7 @@ fun ExplainSongDialog(
                                             .tvFocusHighlight(shape = RoundedCornerShape(6.dp))
                                             .testTag("explain_retry_button")
                                     ) {
-                                        Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(stringResource(R.string.explain_retry), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -251,7 +253,7 @@ fun ExplainSongDialog(
 
                 // CLI terminal command hint
                 Text(
-                    text = "$ pianobar --explain",
+                    text = stringResource(R.string.explain_cli_hint),
                     fontFamily = MonoFontFamily,
                     color = PianoGreen,
                     fontSize = 11.sp
@@ -271,7 +273,7 @@ fun ExplainSongDialog(
                     border = BorderStroke(1.dp, PianoSurfaceBorder),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Close", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.action_close), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

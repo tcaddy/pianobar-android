@@ -12,6 +12,7 @@ class PianobarApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppStrings.context = applicationContext
         createNotificationChannel()
         PianobarPlayerManager.getInstance().initialize(this)
     }

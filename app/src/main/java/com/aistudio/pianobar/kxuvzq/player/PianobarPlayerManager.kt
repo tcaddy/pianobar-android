@@ -3,6 +3,8 @@ package com.aistudio.pianobar.kxuvzq.player
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
+import com.aistudio.pianobar.kxuvzq.AppStrings
+import com.aistudio.pianobar.kxuvzq.R
 import com.aistudio.pianobar.kxuvzq.cast.CastSdkTransport
 import com.aistudio.pianobar.kxuvzq.cast.CastTransport
 import com.aistudio.pianobar.kxuvzq.data.PianobarPreferences
@@ -126,7 +128,7 @@ class PianobarPlayerManager internal constructor(
     private fun handleCastConnected(deviceName: String?) {
         val snapshot = _state.value
         if (snapshot.isCasting) return
-        val label = deviceName?.takeIf { it.isNotBlank() } ?: "Chromecast"
+        val label = deviceName?.takeIf { it.isNotBlank() } ?: tr(R.string.cast_default_device)
         val track = snapshot.currentTrack
         val wasActive = snapshot.isPlaying || snapshot.isBuffering || playbackEngine?.isPlaying == true
         val position = playbackEngine?.currentPositionMs ?: snapshot.currentPositionMs
@@ -152,7 +154,7 @@ class PianobarPlayerManager internal constructor(
                 durationMs = track?.durationMs ?: it.durationMs
             )
         }
-        addLog("[c]", "Chromecast connected: $label. Routing playback to the cast device.", LogType.INFO)
+        addLog("[c]", tr(R.string.log_cast_connected, label), LogType.INFO)
         notifyState()
         if (track != null && shouldPlay) {
             startProgressTracker(currentPlaybackAttemptId, track)
@@ -168,7 +170,7 @@ class PianobarPlayerManager internal constructor(
 
         _state.update { it.copy(isCasting = false, castDeviceName = null, isPlaying = false, isBuffering = false) }
         stopPlayback()
-        addLog("[c]", "Chromecast disconnected. Returning playback to this device.", LogType.INFO)
+        addLog("[c]", tr(R.string.log_cast_disconnected), LogType.INFO)
         if (track != null && wasActive && !pausedByUserOrInterruption) {
             playTrack(track, reuseExistingFocus = true, startPositionMs = position)
         } else {
@@ -201,7 +203,12 @@ class PianobarPlayerManager internal constructor(
         }
         addLog(
             "[c]",
-            "Casting \"${track.title}\" by \"${track.artist}\" to ${_state.value.castDeviceName ?: "Chromecast"}.",
+            tr(
+                R.string.log_casting,
+                track.title,
+                track.artist,
+                _state.value.castDeviceName ?: tr(R.string.cast_default_device)
+            ),
             LogType.PLAYING
         )
         castTransport?.load(track, 0L, true)
@@ -260,7 +267,7 @@ class PianobarPlayerManager internal constructor(
                 )
             }
 
-            addLog("[i]", "pianobar v2026.10 (Pandora CLI Client) initialized.", LogType.INFO)
+            addLog("[i]", tr(R.string.log_initialized), LogType.INFO)
             if (!credentialError.isNullOrBlank()) {
                 addLog("[!]", credentialError, LogType.WARNING)
             }
@@ -277,10 +284,10 @@ class PianobarPlayerManager internal constructor(
             }
 
             if (isUserLoggedIn && savedPass.isNotBlank()) {
-                addLog("[i]", "Authenticating with stored credentials for $savedUser...", LogType.INFO)
+                addLog("[i]", tr(R.string.log_auth_stored, savedUser), LogType.INFO)
                 saveAndLoginAccount(savedUser, savedPass, isHq)
             } else {
-                addLog("[?]", "No credentials configured. Please sign in to Pandora to load stations.", LogType.PROMPT)
+                addLog("[?]", tr(R.string.log_no_credentials), LogType.PROMPT)
             }
 
             restoreSleepTimer(prefs)
@@ -305,7 +312,7 @@ class PianobarPlayerManager internal constructor(
                             // Brief delay so Android routing table and DNS settle after VPN/Tailscale toggle
                             delay(600L)
                             if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-                                addLog("[#]", "Network restored. Retrying Pandora authentication...", LogType.INFO)
+                                addLog("[#]", tr(R.string.log_network_auth_retry), LogType.INFO)
                                 saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
                                 return@launch
                             }
@@ -326,7 +333,7 @@ class PianobarPlayerManager internal constructor(
                                     stopPlayback()
                                     stationPlaylistQueues[station.id]?.clear()
                                     networkInvalidatedPlaylist = false
-                                    addLog("[#]", "Network restored. Requesting fresh playlist for \"${station.name}\"...", LogType.INFO)
+                                    addLog("[#]", tr(R.string.log_network_playlist_retry, station.name), LogType.INFO)
                                     fetchPlaylistAndPlay(station, autoPlay = true)
                                 }
                             }
@@ -349,6 +356,8 @@ class PianobarPlayerManager internal constructor(
         val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
         return sdf.format(Date())
     }
+
+    private fun tr(id: Int, vararg args: Any): String = AppStrings.get(id, *args)
 
     fun addLog(prefix: String, message: String, type: LogType) {
         val log = PianobarLog(
@@ -392,7 +401,7 @@ class PianobarPlayerManager internal constructor(
     }
 
     fun selectStation(station: Station, autoPlay: Boolean = true) {
-        addLog("[s]", "Selected station: \"${station.name}\" (${station.genre})", LogType.COMMAND)
+        addLog("[s]", tr(R.string.log_selected_station, station.name, station.genre), LogType.COMMAND)
         recoveryJob?.cancel()
         recoveryJob = null
         stopPlayback()
@@ -406,7 +415,7 @@ class PianobarPlayerManager internal constructor(
         val queue = stationPlaylistQueues.getOrPut(station.id) { ArrayDeque() }
         val clearedExpired = clearExpiredOrInvalidatedQueue(station.id)
         if (clearedExpired) {
-            addLog("[i]", "Cached playlist for \"${station.name}\" expired. Fetching fresh tracks...", LogType.INFO)
+            addLog("[i]", tr(R.string.log_cached_playlist_expired_station, station.name), LogType.INFO)
         }
 
         _state.update {
@@ -471,7 +480,7 @@ class PianobarPlayerManager internal constructor(
         _state.update { it.copy(isBuffering = true) }
         notifyState()
 
-        addLog("[i]", "Receiving new playlist for \"${station.name}\"...", LogType.INFO)
+        addLog("[i]", tr(R.string.log_receiving_playlist, station.name), LogType.INFO)
         playlistFetchJob = scope.launch {
             try {
                 var liveTracks: List<Track> = emptyList()
@@ -517,7 +526,7 @@ class PianobarPlayerManager internal constructor(
                             durationMs = nextTrack.durationMs
                         )
                     }
-                    addLog("[#]", "Loaded ${liveTracks.size} tracks from Pandora Music Genome.", LogType.INFO)
+                    addLog("[#]", tr(R.string.log_loaded_tracks, liveTracks.size), LogType.INFO)
                     notifyState()
                     if (shouldPlayNow) {
                         playTrack(nextTrack, reuseExistingFocus = true)
@@ -529,9 +538,9 @@ class PianobarPlayerManager internal constructor(
                     waitingForNetworkRecovery = shouldRetryLater
                     networkInvalidatedPlaylist = true
                     if (lastError != null) {
-                        addLog("[!]", "Network error fetching playlist: ${lastError.message}. Tuner connection reset.", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_network_error_playlist, lastError.message ?: tr(R.string.network_error)), LogType.WARNING)
                     } else {
-                        addLog("[!]", "Could not load tracks for \"${station.name}\". Waiting for network or tap Skip [n] to retry.", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_could_not_load, station.name), LogType.WARNING)
                     }
                     _state.update { it.copy(isBuffering = false, isPlaying = false) }
                     notifyState()
@@ -566,7 +575,7 @@ class PianobarPlayerManager internal constructor(
                     )
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
-                        addLog("[i]", "Replenished playlist with ${moreTracks.size} additional tracks from Pandora.", LogType.INFO)
+                        addLog("[i]", tr(R.string.log_replenished, moreTracks.size), LogType.INFO)
                     }
                     if (pendingAutoPlayForStationId == stationId && !pausedByUserOrInterruption) {
                         pendingAutoPlayForStationId = null
@@ -625,7 +634,7 @@ class PianobarPlayerManager internal constructor(
         val attemptId = currentPlaybackAttemptId
         var isPreparedForAttempt = false
 
-        if (!canAcquirePlaybackFocus("playback", reuseExistingFocus = reuseExistingFocus)) {
+        if (!canAcquirePlaybackFocus(reuseExistingFocus = reuseExistingFocus)) {
             pausedByUserOrInterruption = true
             startWhenPreparedForAttempt = false
             releaseTransitionWakeLock()
@@ -666,17 +675,25 @@ class PianobarPlayerManager internal constructor(
         notifyState()
 
         val activeStation = _state.value.currentStation
-        addLog("[#]", if (activeStation != null) "Station \"${activeStation.name}\" (${activeStation.id})" else "No Station", LogType.INFO)
-        addLog("[#]", "|>  \"${track.title}\" by \"${track.artist}\" on \"${track.album}\"", LogType.PLAYING)
-        addLog("[i]", "Stream: ${track.audioBitrate} • Genome ID: ${track.id}", LogType.INFO)
+        addLog(
+            "[#]",
+            if (activeStation != null) {
+                tr(R.string.log_station_line, activeStation.name, activeStation.id)
+            } else {
+                tr(R.string.log_no_station)
+            },
+            LogType.INFO
+        )
+        addLog("[#]", tr(R.string.log_now_playing_line, track.title, track.artist, track.album), LogType.PLAYING)
+        addLog("[i]", tr(R.string.log_stream_info, track.audioBitrate, track.id), LogType.INFO)
 
         // Watchdog: if PlaybackEngine stalls while preparing, abort and skip/refresh
         streamWatchdogJob = scope.launch {
             delay(stallTimeoutMs)
             if (isActive && attemptId == currentPlaybackAttemptId && !isPreparedForAttempt) {
                 Log.w("PianobarPlayer", "Stream prepare timeout for \"${track.title}\"")
-                addLog("[!]", "Stream timed out on \"${track.title}\". Skipping to next track...", LogType.WARNING)
-                handleStreamFailure(track, "prepare timeout", attemptId)
+                addLog("[!]", tr(R.string.log_stream_timeout, track.title), LogType.WARNING)
+                handleStreamFailure(track, tr(R.string.reason_prepare_timeout), attemptId)
             }
         }
 
@@ -703,7 +720,7 @@ class PianobarPlayerManager internal constructor(
                             )
                         }
                         notifyState()
-                        addLog("[!]", "Stream prepared while paused or call active; staying paused.", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_prepared_while_paused), LogType.WARNING)
                         return@setDataSourceAndPrepare
                     }
 
@@ -725,7 +742,7 @@ class PianobarPlayerManager internal constructor(
                     releaseTransitionWakeLock()
                     startProgressTracker(attemptId, track)
                     notifyState()
-                    addLog("[#]", "Started streaming playback.", LogType.INFO)
+                    addLog("[#]", tr(R.string.log_started_streaming), LogType.INFO)
                 },
                 onBufferingChanged = { buffering ->
                     if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
@@ -737,8 +754,8 @@ class PianobarPlayerManager internal constructor(
                             delay(stallTimeoutMs)
                             if (isActive && attemptId == currentPlaybackAttemptId && _state.value.isBuffering) {
                                 Log.w("PianobarPlayer", "Buffering stall timeout for \"${track.title}\"")
-                                addLog("[!]", "Stream stalled buffering on \"${track.title}\". Skipping...", LogType.WARNING)
-                                handleStreamFailure(track, "buffering stall", attemptId)
+                                addLog("[!]", tr(R.string.log_stream_stalled_buffering, track.title), LogType.WARNING)
+                                handleStreamFailure(track, tr(R.string.reason_buffering_stall), attemptId)
                             }
                         }
                     } else {
@@ -752,13 +769,13 @@ class PianobarPlayerManager internal constructor(
                     consecutivePlaybackFailures = 0
                     hasTriedFreshPlaylistInFailureStreak = false
                     autoRecoveryRoundsUsed = 0
-                    addLog("[i]", "Track finished. Transitioning to next song...", LogType.INFO)
+                    addLog("[i]", tr(R.string.log_track_finished), LogType.INFO)
                     skipNext()
                 },
                 onError = { what, extra ->
                     if (attemptId != currentPlaybackAttemptId) return@setDataSourceAndPrepare
                     Log.e("PianobarPlayer", "Playback error: what=$what, extra=$extra")
-                    addLog("[!]", "Streaming error ($what, $extra) on \"${track.title}\".", LogType.WARNING)
+                    addLog("[!]", tr(R.string.log_streaming_error, what, extra, track.title), LogType.WARNING)
                     releaseCurrentEngineOnly()
                     _state.update { it.copy(isBuffering = false, isPlaying = false) }
                     notifyState()
@@ -768,7 +785,7 @@ class PianobarPlayerManager internal constructor(
                         scope.launch {
                             delay(errorRetryDelayMs)
                             if (isActive && attemptId == currentPlaybackAttemptId && !pausedByUserOrInterruption) {
-                                handleStreamFailure(track, "MediaPlayer error ($what, $extra)", attemptId)
+                                handleStreamFailure(track, tr(R.string.reason_media_player_error, what, extra), attemptId)
                             }
                         }
                     }
@@ -776,8 +793,8 @@ class PianobarPlayerManager internal constructor(
             )
         } catch (e: Exception) {
             Log.e("PianobarPlayer", "Failed to start media player", e)
-            addLog("[!]", "Error initializing player: ${e.message}", LogType.WARNING)
-            handleStreamFailure(track, "Player init error: ${e.message}", attemptId)
+            addLog("[!]", tr(R.string.log_player_init_error, e.message.orEmpty()), LogType.WARNING)
+            handleStreamFailure(track, tr(R.string.reason_player_init_error, e.message.orEmpty()), attemptId)
         }
 
         // Add to history
@@ -815,7 +832,7 @@ class PianobarPlayerManager internal constructor(
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
             releaseTransitionWakeLock()
-            addLog("[!]", "Stream failed ($reason) after refreshing playlist. Scheduling recovery or tap Skip [n] to retry.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_stream_failed_recovery, reason), LogType.WARNING)
             scheduleAutomaticRecovery(station)
             return
         }
@@ -828,9 +845,9 @@ class PianobarPlayerManager internal constructor(
 
         if (shouldInvalidateCache && !hasTriedFreshPlaylistInFailureStreak) {
             if (queue.isNotEmpty()) {
-                addLog("[!]", "Cached playlist expired/stale ($reason). Discarding ${queue.size} cached tracks and requesting fresh playlist from Pandora...", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_cached_stale_discard, reason, queue.size), LogType.WARNING)
             } else {
-                addLog("[!]", "Requesting fresh playlist from Pandora after stream failure ($reason)...", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_request_fresh_after_failure, reason), LogType.WARNING)
             }
             queue.clear()
             networkInvalidatedPlaylist = false
@@ -839,14 +856,14 @@ class PianobarPlayerManager internal constructor(
             fetchPlaylistAndPlay(station, autoPlay = true)
         } else if (queue.isNotEmpty()) {
             val nextTrack = queue.removeFirst()
-            addLog("[n]", "Skipping failed track -> Next: \"${nextTrack.title}\"", LogType.COMMAND)
+            addLog("[n]", tr(R.string.log_skip_failed_track, nextTrack.title), LogType.COMMAND)
             playTrack(nextTrack, reuseExistingFocus = true)
             checkAndReplenishPlaylist(station.id)
         } else {
             waitingForNetworkRecovery = true
             networkInvalidatedPlaylist = true
             releaseTransitionWakeLock()
-            addLog("[!]", "No playable tracks available ($reason). Scheduling recovery or tap Skip [n] to retry.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_no_playable_tracks, reason), LogType.WARNING)
             scheduleAutomaticRecovery(station)
         }
     }
@@ -869,7 +886,7 @@ class PianobarPlayerManager internal constructor(
             if (!canRecover) return@launch
 
             val activeStation = _state.value.currentStation ?: station
-            addLog("[#]", "Auto-recovering stalled stream for \"${activeStation.name}\"...", LogType.INFO)
+            addLog("[#]", tr(R.string.log_auto_recovering, activeStation.name), LogType.INFO)
             consecutivePlaybackFailures = 0
             hasTriedFreshPlaylistInFailureStreak = false
             stationPlaylistQueues[activeStation.id]?.clear()
@@ -906,12 +923,12 @@ class PianobarPlayerManager internal constructor(
         }
     }
 
-    private fun canAcquirePlaybackFocus(actionLabel: String, reuseExistingFocus: Boolean = false): Boolean {
+    private fun canAcquirePlaybackFocus(reuseExistingFocus: Boolean = false): Boolean {
         val coordinator = audioFocusCoordinator ?: return true
         if (coordinator.acquireFocusForPlayback(reuseExistingFocus = reuseExistingFocus)) {
             return true
         }
-        addLog("[!]", "Blocked $actionLabel: active phone call or audio focus unavailable.", LogType.WARNING)
+        addLog("[!]", tr(R.string.log_blocked_playback), LogType.WARNING)
         return false
     }
 
@@ -978,7 +995,7 @@ class PianobarPlayerManager internal constructor(
         if (_state.value.isCasting) return
         audioFocusCoordinator?.clearPendingAutoResume()
         pauseForInterruption(
-            reason = "Audio output changed (Bluetooth/headset disconnected). Playback paused.",
+            reason = tr(R.string.reason_becoming_noisy),
             abandonFocus = true
         )
     }
@@ -1030,7 +1047,7 @@ class PianobarPlayerManager internal constructor(
                 _state.update { it.copy(isPlaying = true, isBuffering = false) }
                 startProgressTracker(currentPlaybackAttemptId, track)
                 notifyState()
-                addLog("[p]", "Cast playback resumed.", LogType.COMMAND)
+                addLog("[p]", tr(R.string.log_cast_resumed), LogType.COMMAND)
             } else {
                 val station = _state.value.currentStation ?: _stations.value.firstOrNull()
                 if (station != null) {
@@ -1041,7 +1058,7 @@ class PianobarPlayerManager internal constructor(
             }
             return
         }
-        if (!canAcquirePlaybackFocus("playback")) {
+        if (!canAcquirePlaybackFocus()) {
             pausedByUserOrInterruption = true
             startWhenPreparedForAttempt = false
             _state.update { it.copy(isPlaying = false, isBuffering = false) }
@@ -1064,7 +1081,7 @@ class PianobarPlayerManager internal constructor(
                     stopPlayback()
                     waitingForNetworkRecovery = false
                     clearExpiredOrInvalidatedQueue(station.id)
-                    addLog("[i]", "Cached stream expired after pause/network change. Fetching fresh tracks...", LogType.INFO)
+                    addLog("[i]", tr(R.string.log_cached_stream_expired), LogType.INFO)
                     fetchPlaylistAndPlay(station, autoPlay = true)
                 } else if (!isCurrentPlayerPrepared) {
                     if (track != null) {
@@ -1082,7 +1099,7 @@ class PianobarPlayerManager internal constructor(
                     _state.update { it.copy(isPlaying = true, isBuffering = false) }
                     startProgressTracker(currentPlaybackAttemptId, track)
                     notifyState()
-                    addLog("[p]", "Playback started.", LogType.COMMAND)
+                    addLog("[p]", tr(R.string.log_playback_started), LogType.COMMAND)
                 }
             } else if (player == null) {
                 val track = _state.value.currentTrack
@@ -1134,7 +1151,7 @@ class PianobarPlayerManager internal constructor(
             _state.update { it.copy(isPlaying = false, isBuffering = false) }
             if (wasActive) {
                 notifyState()
-                addLog("[p]", "Playback paused.", LogType.COMMAND)
+                addLog("[p]", tr(R.string.log_playback_paused), LogType.COMMAND)
             }
             return
         }
@@ -1164,13 +1181,13 @@ class PianobarPlayerManager internal constructor(
         if (changed || _state.value.isPlaying || _state.value.isBuffering) {
             _state.update { s -> s.copy(isPlaying = false, isBuffering = false) }
             notifyState()
-            addLog("[p]", "Playback paused.", LogType.COMMAND)
+            addLog("[p]", tr(R.string.log_playback_paused), LogType.COMMAND)
         }
     }
 
     fun skipNext() {
         if (needsInitialLoginSync && !pendingLoginUser.isNullOrBlank() && !pendingLoginPass.isNullOrBlank()) {
-            addLog("[n]", "Retrying Pandora login & station sync...", LogType.COMMAND)
+            addLog("[n]", tr(R.string.log_retry_login), LogType.COMMAND)
             saveAndLoginAccount(pendingLoginUser!!, pendingLoginPass!!, pendingLoginHq)
             return
         }
@@ -1186,13 +1203,13 @@ class PianobarPlayerManager internal constructor(
 
         // If network was invalidated or previous track had just failed, discard stale cached queue immediately
         if (queue.isNotEmpty() && (networkInvalidatedPlaylist || consecutivePlaybackFailures > 0)) {
-            addLog("[!]", "Discarding stale cached playlist (${queue.size} tracks) after network/stream failure...", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_discard_stale, queue.size), LogType.WARNING)
             queue.clear()
             networkInvalidatedPlaylist = false
         } else {
             val clearedExpired = clearExpiredOrInvalidatedQueue(station.id)
             if (clearedExpired) {
-                addLog("[i]", "Cached playlist expired. Fetching fresh songs from Pandora...", LogType.INFO)
+                addLog("[i]", tr(R.string.log_cached_playlist_expired), LogType.INFO)
             }
         }
 
@@ -1202,13 +1219,13 @@ class PianobarPlayerManager internal constructor(
 
         if (queue.isNotEmpty()) {
             val nextTrack = queue.removeFirst()
-            addLog("[n]", "Skipping track -> Next: \"${nextTrack.title}\"", LogType.COMMAND)
+            addLog("[n]", tr(R.string.log_skip_track, nextTrack.title), LogType.COMMAND)
             playTrack(nextTrack, reuseExistingFocus = true)
             checkAndReplenishPlaylist(station.id)
         } else {
             // Queue empty or stale after network outage -> evict dead sockets and re-fetch from scratch
             pandoraApiClient.resetNetworkConnections()
-            addLog("[n]", "Requesting fresh tracks from Pandora tuner...", LogType.COMMAND)
+            addLog("[n]", tr(R.string.log_request_fresh_tracks), LogType.COMMAND)
             fetchPlaylistAndPlay(station, autoPlay = true)
         }
     }
@@ -1220,13 +1237,13 @@ class PianobarPlayerManager internal constructor(
     /** Pandora feedback is add-only here; the client has no delete-feedback call. */
     fun loveTrack(track: Track) {
         if (_state.value.lovedTrackIds.contains(track.id)) {
-            addLog("[i]", "Song \"${track.title}\" is already loved.", LogType.INFO)
+            addLog("[i]", tr(R.string.log_already_loved, track.title), LogType.INFO)
             return
         }
         _state.update { current ->
             current.copy(lovedTrackIds = current.lovedTrackIds + track.id)
         }
-        addLog("[+]", "Loved song \"${track.title}\" by \"${track.artist}\"!", LogType.LOVE)
+        addLog("[+]", tr(R.string.log_loved, track.title, track.artist), LogType.LOVE)
         val stId = track.stationId.ifBlank { _state.value.currentStation?.id ?: "" }
         if (stId.isNotBlank()) {
             scope.launch { pandoraApiClient.addFeedback(stId, track.id, true) }
@@ -1241,7 +1258,7 @@ class PianobarPlayerManager internal constructor(
             set.add(track.id)
             current.copy(bannedTrackIds = set)
         }
-        addLog("[-]", "Banned song \"${track.title}\" by \"${track.artist}\". Skipping now...", LogType.BAN)
+        addLog("[-]", tr(R.string.log_banned, track.title, track.artist), LogType.BAN)
         val stId = _state.value.currentStation?.id
         if (stId != null) {
             scope.launch { pandoraApiClient.addFeedback(stId, track.id, false) }
@@ -1251,7 +1268,7 @@ class PianobarPlayerManager internal constructor(
 
     fun tiredOfTrack() {
         val track = _state.value.currentTrack ?: return
-        addLog("[t]", "Tired of song \"${track.title}\". Snoozing from playlist for 30 days.", LogType.COMMAND)
+        addLog("[t]", tr(R.string.log_tired, track.title), LogType.COMMAND)
         scope.launch { pandoraApiClient.sleepSong(track.id) }
         skipNext()
     }
@@ -1259,13 +1276,13 @@ class PianobarPlayerManager internal constructor(
     fun bookmarkTrack() {
         val track = _state.value.currentTrack ?: return
         if (_state.value.bookmarkedTrackIds.contains(track.id)) {
-            addLog("[i]", "Song \"${track.title}\" is already bookmarked.", LogType.INFO)
+            addLog("[i]", tr(R.string.log_already_bookmarked, track.title), LogType.INFO)
             return
         }
         _state.update { current ->
             current.copy(bookmarkedTrackIds = current.bookmarkedTrackIds + track.id)
         }
-        addLog("[b]", "Bookmarked song \"${track.title}\" by \"${track.artist}\".", LogType.COMMAND)
+        addLog("[b]", tr(R.string.log_bookmarked, track.title, track.artist), LogType.COMMAND)
         scope.launch { pandoraApiClient.addSongBookmark(track.id) }
         notifyState()
     }
@@ -1273,15 +1290,16 @@ class PianobarPlayerManager internal constructor(
     fun requestExplanation(onComplete: ((String) -> Unit)? = null) {
         val track = _state.value.currentTrack
         if (track == null) {
-            _state.update { it.copy(isExplaining = false, explainError = "No track currently playing.") }
-            addLog("[!]", "No track playing to explain.", LogType.WARNING)
+            val noTrackMessage = tr(R.string.error_no_track_playing)
+            _state.update { it.copy(isExplaining = false, explainError = noTrackMessage) }
+            addLog("[!]", tr(R.string.log_no_track_explain), LogType.WARNING)
             notifyState()
-            onComplete?.invoke("No track currently playing.")
+            onComplete?.invoke(noTrackMessage)
             return
         }
 
         _state.update { it.copy(isExplaining = true, explainError = null) }
-        addLog("[i]", "Receiving explanation for \"${track.title}\" from Music Genome...", LogType.INFO)
+        addLog("[i]", tr(R.string.log_receiving_explanation, track.title), LogType.INFO)
         notifyState()
 
         scope.launch {
@@ -1312,13 +1330,13 @@ class PianobarPlayerManager internal constructor(
                     addLog("[e]", track.musicGenomeExplanation, LogType.INFO)
                     callbackMessage = track.musicGenomeExplanation
                 } else {
-                    val failureMsg = "Unable to retrieve Music Genome explanation from Pandora."
+                    val failureMsg = tr(R.string.error_explain_unavailable)
                     _state.update { it.copy(isExplaining = false, explainError = failureMsg) }
                     addLog("[!]", failureMsg, LogType.WARNING)
                     callbackMessage = failureMsg
                 }
             } catch (e: Exception) {
-                val failureMsg = "Unable to retrieve Music Genome explanation: ${e.message ?: "Network error"}"
+                val failureMsg = tr(R.string.error_explain_failed, e.message ?: tr(R.string.network_error))
                 _state.update { it.copy(isExplaining = false, explainError = failureMsg) }
                 addLog("[!]", failureMsg, LogType.WARNING)
                 callbackMessage = failureMsg
@@ -1352,8 +1370,8 @@ class PianobarPlayerManager internal constructor(
 
     fun toggleCliMode() {
         _state.update { it.copy(isCliMode = !it.isCliMode) }
-        val mode = if (_state.value.isCliMode) "Terminal CLI Mode" else "Material 3 UI Mode"
-        addLog("[m]", "Switched view mode to: $mode", LogType.INFO)
+        val mode = tr(if (_state.value.isCliMode) R.string.mode_cli_name else R.string.mode_material_name)
+        addLog("[m]", tr(R.string.log_switched_mode, mode), LogType.INFO)
         notifyState()
     }
 
@@ -1362,25 +1380,25 @@ class PianobarPlayerManager internal constructor(
 
     fun createCustomStation(name: String, seed: String) {
         if (!_state.value.isUserLoggedIn) {
-            addLog("[!]", "Sign in to create Pandora stations.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_sign_in_create), LogType.WARNING)
             return
         }
         scope.launch {
             val musicToken = pandoraApiClient.searchMusicToken(seed)
             if (musicToken == null) {
-                addLog("[!]", "No Pandora match found for \"$seed\".", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_no_match, seed), LogType.WARNING)
                 return@launch
             }
             val created = pandoraApiClient.createStation(musicToken)
             if (created == null) {
-                addLog("[!]", "Could not create Pandora station for \"$seed\".", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_create_failed, seed), LogType.WARNING)
                 return@launch
             }
             val desiredName = name.trim()
             val shouldRename = desiredName.isNotBlank() && desiredName != created.name
             val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName)
             if (shouldRename && !renamed) {
-                addLog("[!]", "Station created, but Pandora rejected the name \"$desiredName\".", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_rename_rejected, desiredName), LogType.WARNING)
             }
             val refreshed = sortStations(pandoraApiClient.fetchUserStations())
             val fallbackStation = created.copy(name = if (renamed) desiredName else created.name)
@@ -1390,7 +1408,7 @@ class PianobarPlayerManager internal constructor(
                 sortStations(_stations.value.filter { it.id != created.id } + fallbackStation)
             }
             val station = _stations.value.firstOrNull { it.id == created.id } ?: fallbackStation
-            addLog("[c]", "Station created: \"${station.name}\" seeded from \"$seed\"", LogType.COMMAND)
+            addLog("[c]", tr(R.string.log_station_created, station.name, seed), LogType.COMMAND)
             notifyState()
             selectStation(station, autoPlay = true)
         }
@@ -1399,16 +1417,16 @@ class PianobarPlayerManager internal constructor(
     fun deleteStation(stationId: String) {
         val station = _stations.value.find { it.id == stationId } ?: return
         if (station.isQuickMix) {
-            addLog("[!]", "Cannot delete default QuickMix station.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_cannot_delete_quickmix), LogType.WARNING)
             return
         }
         if (!_state.value.isUserLoggedIn) {
-            addLog("[!]", "Sign in to delete Pandora stations.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_sign_in_delete), LogType.WARNING)
             return
         }
         scope.launch {
             if (!pandoraApiClient.deleteStation(stationId)) {
-                addLog("[!]", "Pandora rejected the request to delete \"${station.name}\".", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_delete_rejected, station.name), LogType.WARNING)
                 return@launch
             }
             stationPlaylistQueues.remove(stationId)
@@ -1419,7 +1437,7 @@ class PianobarPlayerManager internal constructor(
                 sortStations(_stations.value.filter { it.id != stationId })
             }
             _stations.value = remaining
-            addLog("[d]", "Deleted station \"${station.name}\"", LogType.COMMAND)
+            addLog("[d]", tr(R.string.log_station_deleted, station.name), LogType.COMMAND)
             if (_state.value.currentStation?.id == stationId) {
                 val next = remaining.firstOrNull { !it.isQuickMix } ?: remaining.firstOrNull()
                 if (next != null) {
@@ -1445,11 +1463,11 @@ class PianobarPlayerManager internal constructor(
     fun toggleStationQuickMix(stationId: String) {
         val station = _stations.value.find { it.id == stationId } ?: return
         if (station.isQuickMix) {
-            addLog("[!]", "The QuickMix station cannot include itself.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_quickmix_self), LogType.WARNING)
             return
         }
         if (!_state.value.isUserLoggedIn) {
-            addLog("[!]", "Sign in to change QuickMix stations.", LogType.WARNING)
+            addLog("[!]", tr(R.string.log_sign_in_quickmix), LogType.WARNING)
             return
         }
         val currentIncluded = _stations.value
@@ -1459,7 +1477,7 @@ class PianobarPlayerManager internal constructor(
         val updatedIds = if (include) currentIncluded + stationId else currentIncluded - stationId
         scope.launch {
             if (!pandoraApiClient.setQuickMix(updatedIds)) {
-                addLog("[!]", "Pandora rejected the QuickMix update.", LogType.WARNING)
+                addLog("[!]", tr(R.string.log_quickmix_update_rejected), LogType.WARNING)
                 return@launch
             }
             val refreshed = sortStations(pandoraApiClient.fetchUserStations())
@@ -1472,7 +1490,10 @@ class PianobarPlayerManager internal constructor(
             }
             addLog(
                 "[q]",
-                if (include) "Added \"${station.name}\" to QuickMix." else "Removed \"${station.name}\" from QuickMix.",
+                tr(
+                    if (include) R.string.log_quickmix_added else R.string.log_quickmix_removed,
+                    station.name
+                ),
                 LogType.COMMAND
             )
             notifyState()
@@ -1482,7 +1503,7 @@ class PianobarPlayerManager internal constructor(
     fun saveAndLoginAccount(user: String, pass: String, highQuality: Boolean) {
         val savedSecurely = preferences?.saveAccount(user, pass, highQuality) ?: true
         if (!savedSecurely) {
-            addLog("[!]", preferences?.credentialError ?: "Could not save password securely.", LogType.WARNING)
+            addLog("[!]", preferences?.credentialError ?: tr(R.string.prefs_error_save_generic), LogType.WARNING)
         }
         val trimmedUser = user.trim()
         val isNowLoggedIn = trimmedUser.isNotBlank()
@@ -1506,7 +1527,7 @@ class PianobarPlayerManager internal constructor(
                 )
             }
             _stations.value = StationRepository.defaultStations
-            addLog("[i]", "Credentials cleared. Switched to Guest Mode.", LogType.INFO)
+            addLog("[i]", tr(R.string.log_credentials_cleared), LogType.INFO)
             notifyState()
             return
         }
@@ -1524,8 +1545,8 @@ class PianobarPlayerManager internal constructor(
                 error = null
             )
         }
-        addLog("[i]", "Initiating Pandora JSON-RPC v5 partner handshake (android)...", LogType.INFO)
-        addLog("[i]", "Connecting to tuner.pandora.com...", LogType.INFO)
+        addLog("[i]", tr(R.string.log_initiating_handshake), LogType.INFO)
+        addLog("[i]", tr(R.string.log_connecting_tuner), LogType.INFO)
         notifyState()
 
         scope.launch {
@@ -1534,8 +1555,8 @@ class PianobarPlayerManager internal constructor(
                     needsInitialLoginSync = false
                     waitingForNetworkRecovery = false
                     networkInvalidatedPlaylist = false
-                    addLog("[#]", "Pandora authentication succeeded (User ID: ${authResult.userId})", LogType.INFO)
-                    addLog("[#]", "Blowfish session established. Syncing station list...", LogType.INFO)
+                    addLog("[#]", tr(R.string.log_auth_succeeded, authResult.userId), LogType.INFO)
+                    addLog("[#]", tr(R.string.log_session_established), LogType.INFO)
                     _state.update {
                         it.copy(
                             isSubscriber = authResult.isSubscriber,
@@ -1546,7 +1567,7 @@ class PianobarPlayerManager internal constructor(
                     if (authResult.stations.isNotEmpty()) {
                         val sortedStations = sortStations(authResult.stations)
                         _stations.value = sortedStations
-                        addLog("[#]", "Loaded ${sortedStations.size} personalized Pandora stations into tuner (alphabetized).", LogType.INFO)
+                        addLog("[#]", tr(R.string.log_loaded_stations, sortedStations.size), LogType.INFO)
 
                         val savedStationId = preferences?.lastStationId
                         val initial = (if (!savedStationId.isNullOrBlank()) {
@@ -1555,10 +1576,10 @@ class PianobarPlayerManager internal constructor(
                             ?: sortedStations.firstOrNull { !it.isQuickMix }
                             ?: sortedStations.first()
 
-                        addLog("[i]", "Resuming station: \"${initial.name}\"", LogType.INFO)
+                        addLog("[i]", tr(R.string.log_resuming_station, initial.name), LogType.INFO)
                         selectStation(initial, autoPlay = true)
                     } else {
-                        addLog("[i]", "No stations found on this Pandora account. Create a station to start.", LogType.INFO)
+                        addLog("[i]", tr(R.string.log_no_stations), LogType.INFO)
                     }
                     _state.update { it.copy(isBuffering = false) }
                 }
@@ -1566,13 +1587,13 @@ class PianobarPlayerManager internal constructor(
                     if (authResult.code != null) {
                         // Explicit Pandora API auth rejection (e.g. invalid credentials)
                         needsInitialLoginSync = false
-                        addLog("[!]", "Pandora Login Error: ${authResult.message}", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_login_error, authResult.message), LogType.WARNING)
                         _state.update { it.copy(isBuffering = false, isUserLoggedIn = false, error = authResult.message) }
                     } else {
                         // Transient network failure (e.g. Tailscale/VPN blocking connection) - preserve logged-in state & retry automatically
                         needsInitialLoginSync = true
                         waitingForNetworkRecovery = true
-                        addLog("[!]", "Network unavailable during login (${authResult.message}). Will auto-retry when network recovers or tap Skip [n].", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_network_login_retry, authResult.message), LogType.WARNING)
                         _state.update { it.copy(isBuffering = false, isUserLoggedIn = true, error = authResult.message) }
                     }
                 }
@@ -1622,7 +1643,7 @@ class PianobarPlayerManager internal constructor(
                 error = null
             )
         }
-        addLog("[i]", "Signed out from Pandora account.", LogType.INFO)
+        addLog("[i]", tr(R.string.log_signed_out), LogType.INFO)
         notifyState()
     }
 
@@ -1637,7 +1658,7 @@ class PianobarPlayerManager internal constructor(
 
     fun executeTerminalCommand(cmd: String) {
         val trimmed = cmd.trim().lowercase()
-        addLog("[>]", "> $trimmed", LogType.COMMAND)
+        addLog("[>]", tr(R.string.log_command_echo, trimmed), LogType.COMMAND)
         when (trimmed) {
             "p", "pause", "play" -> togglePlayPause()
             "n", "next", "skip" -> skipNext()
@@ -1649,22 +1670,22 @@ class PianobarPlayerManager internal constructor(
                 requestExplanation()
             }
             "h", "history" -> {
-                addLog("[h]", "Recent Song History (${_state.value.history.size} items):", LogType.INFO)
+                addLog("[h]", tr(R.string.log_history_header, _state.value.history.size), LogType.INFO)
                 _state.value.history.take(5).forEachIndexed { i, t ->
-                    addLog("[h]", "${i + 1}. \"${t.title}\" - ${t.artist}", LogType.INFO)
+                    addLog("[h]", tr(R.string.log_history_item, i + 1, t.title, t.artist), LogType.INFO)
                 }
             }
             "s", "station" -> {
-                addLog("[s]", "Available Stations:", LogType.INFO)
+                addLog("[s]", tr(R.string.log_stations_header), LogType.INFO)
                 _stations.value.forEachIndexed { idx, st ->
                     val activeMark = if (st.id == _state.value.currentStation?.id) "*" else " "
-                    addLog("[s]", "[$idx] $activeMark ${st.name} (${st.genre})", LogType.INFO)
+                    addLog("[s]", tr(R.string.log_station_item, idx, activeMark, st.name, st.genre), LogType.INFO)
                 }
-                addLog("[?]", "To switch station, tap station chip or type station index e.g. '0'", LogType.PROMPT)
+                addLog("[?]", tr(R.string.log_station_switch_hint), LogType.PROMPT)
             }
             "q", "quit" -> {
                 togglePlayPause()
-                addLog("[q]", "Stopping playback session.", LogType.INFO)
+                addLog("[q]", tr(R.string.log_stopping_session), LogType.INFO)
             }
             "sleep" -> {
                 if (_state.value.isSleepTimerActive) {
@@ -1674,10 +1695,10 @@ class PianobarPlayerManager internal constructor(
                 }
             }
             "help", "?" -> {
-                addLog("[i]", "Pianobar CLI Commands:", LogType.INFO)
-                addLog("[i]", "p: Play/Pause | n: Next song | +: Love song | -: Ban song", LogType.INFO)
-                addLog("[i]", "t: Tired (snooze) | b: Bookmark | e: Explain song | s: Stations", LogType.INFO)
-                addLog("[i]", "h: Song History | sleep: Toggle 30m Sleep Timer | q: Stop playback", LogType.INFO)
+                addLog("[i]", tr(R.string.log_help_header), LogType.INFO)
+                addLog("[i]", tr(R.string.log_help_line_1), LogType.INFO)
+                addLog("[i]", tr(R.string.log_help_line_2), LogType.INFO)
+                addLog("[i]", tr(R.string.log_help_line_3), LogType.INFO)
             }
             else -> {
                 if (trimmed.startsWith("sleep ")) {
@@ -1685,14 +1706,14 @@ class PianobarPlayerManager internal constructor(
                     if (mins != null && mins > 0) {
                         startSleepTimer(mins)
                     } else {
-                        addLog("[!]", "Usage: sleep <minutes> (e.g., 'sleep 45') or 'sleep' to toggle", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_sleep_usage), LogType.WARNING)
                     }
                 } else {
                     val index = trimmed.toIntOrNull()
                     if (index != null && index in 0 until _stations.value.size) {
                         selectStation(_stations.value[index], autoPlay = true)
                     } else {
-                        addLog("[!]", "Unknown command: '$trimmed'. Type 'help' for shortcut list.", LogType.WARNING)
+                        addLog("[!]", tr(R.string.log_unknown_command, trimmed), LogType.WARNING)
                     }
                 }
             }
@@ -1704,7 +1725,7 @@ class PianobarPlayerManager internal constructor(
         startSleepTimerCountdown(
             totalSeconds = totalSeconds,
             endAtMs = clockMs() + totalSeconds * 1000L,
-            message = "Sleep timer activated: stopping playback in $minutes minutes."
+            message = tr(R.string.log_sleep_activated, minutes)
         )
     }
 
@@ -1720,7 +1741,7 @@ class PianobarPlayerManager internal constructor(
         startSleepTimerCountdown(
             totalSeconds = remainingSeconds,
             endAtMs = endAtMs,
-            message = "Sleep timer restored: stopping playback in $remainingSeconds seconds."
+            message = tr(R.string.log_sleep_restored, remainingSeconds)
         )
     }
 
@@ -1754,7 +1775,7 @@ class PianobarPlayerManager internal constructor(
                         sleepTimerRemainingSeconds = 0L
                     )
                 }
-                addLog("[z]", "Sleep timer expired: Stopping music playback now. Goodnight!", LogType.INFO)
+                addLog("[z]", tr(R.string.log_sleep_expired), LogType.INFO)
                 pausePlayback()
                 notifyState()
             }
@@ -1773,7 +1794,7 @@ class PianobarPlayerManager internal constructor(
             )
         }
         if (notify && wasActive) {
-            addLog("[z]", "Sleep timer cancelled.", LogType.INFO)
+            addLog("[z]", tr(R.string.log_sleep_cancelled), LogType.INFO)
         }
         notifyState()
     }
@@ -1832,15 +1853,15 @@ class PianobarPlayerManager internal constructor(
                                 val nearEndOfTrack = duration > 0L && currentPos >= (duration - 3_000L).coerceAtLeast(0L)
                                 if (nearEndOfTrack && stallElapsedMs >= endOfTrackStallMs) {
                                     Log.w("PianobarPlayer", "Track stalled near end (${currentPos}ms/${duration}ms) for \"${track.title}\". Advancing.")
-                                    addLog("[i]", "Track reached end of stream on \"${track.title}\". Advancing to next song...", LogType.INFO)
+                                    addLog("[i]", tr(R.string.log_track_end_stream, track.title), LogType.INFO)
                                     consecutivePlaybackFailures = 0
                                     hasTriedFreshPlaylistInFailureStreak = false
                                     skipNext()
                                     return@launch
                                 } else if (!nearEndOfTrack && stallElapsedMs >= stallTimeoutMs) {
                                     Log.w("PianobarPlayer", "Playback stall for \"${track.title}\" at ${currentPos}ms")
-                                    addLog("[!]", "Playback stalled on \"${track.title}\". Skipping to next track...", LogType.WARNING)
-                                    handleStreamFailure(track, "playback stall", attemptId)
+                                    addLog("[!]", tr(R.string.log_playback_stalled, track.title), LogType.WARNING)
+                                    handleStreamFailure(track, tr(R.string.reason_playback_stall), attemptId)
                                     return@launch
                                 }
                             } else {
@@ -1865,14 +1886,14 @@ class PianobarPlayerManager internal constructor(
                                 if (inactivePlayerElapsedMs >= silentStopTimeout) {
                                     if (nearEndOfTrack) {
                                         Log.w("PianobarPlayer", "Player stopped near track end (${currentPos}ms/${duration}ms) without completion callback. Advancing.")
-                                        addLog("[i]", "Track completed on \"${track.title}\". Advancing to next song...", LogType.INFO)
+                                        addLog("[i]", tr(R.string.log_track_completed, track.title), LogType.INFO)
                                         consecutivePlaybackFailures = 0
                                         hasTriedFreshPlaylistInFailureStreak = false
                                         skipNext()
                                     } else {
                                         Log.w("PianobarPlayer", "Player stopped unexpectedly on \"${track.title}\" at ${currentPos}ms")
-                                        addLog("[!]", "Stream stopped unexpectedly on \"${track.title}\". Skipping to next track...", LogType.WARNING)
-                                        handleStreamFailure(track, "player stopped unexpectedly", attemptId)
+                                        addLog("[!]", tr(R.string.log_stream_stopped_unexpectedly, track.title), LogType.WARNING)
+                                        handleStreamFailure(track, tr(R.string.reason_player_stopped), attemptId)
                                     }
                                     return@launch
                                 }

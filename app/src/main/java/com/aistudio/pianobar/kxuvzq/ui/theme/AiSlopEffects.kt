@@ -33,12 +33,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.pianobar.kxuvzq.R
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -224,11 +226,13 @@ fun AiSlopStatusBanner(
         isPlaying -> PianoGreen
         else -> Color(0xFF22D3EE)
     }
-    val statusCopy = when {
-        isBuffering -> "QUANTUM GENOME SYNCING..."
-        isPlaying -> "ALL SYSTEMS VIBING · ENGINE LIVE"
-        else -> "NEURAL STANDBY · READY TO SHIP"
-    }
+    val statusCopy = stringResource(
+        when {
+            isBuffering -> R.string.slop_status_buffering
+            isPlaying -> R.string.slop_status_playing
+            else -> R.string.slop_status_idle
+        }
+    )
 
     Row(
         modifier = modifier
@@ -276,7 +280,7 @@ fun AiSlopStatusBanner(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "✨ SLOP v2",
+            text = stringResource(R.string.slop_badge),
             style = TextStyle(
                 brush = AiSlopGradients.textBrush,
                 fontFamily = FontFamily.Monospace,
@@ -305,27 +309,27 @@ fun AiSlopBentoStrip(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SlopKpiChip(
-                value = "99.9%",
-                label = "VIBES",
+                value = stringResource(R.string.slop_kpi_vibes_value),
+                label = stringResource(R.string.slop_kpi_vibes_label),
                 valueColor = PianoPurple,
                 modifier = Modifier.weight(1f)
             )
             SlopKpiChip(
-                value = "10x",
-                label = "VELOCITY",
+                value = stringResource(R.string.slop_kpi_velocity_value),
+                label = stringResource(R.string.slop_kpi_velocity_label),
                 valueColor = Color(0xFF22D3EE),
                 modifier = Modifier.weight(1f)
             )
             SlopKpiChip(
-                value = "ZERO",
-                label = "FRICTION",
+                value = stringResource(R.string.slop_kpi_friction_value),
+                label = stringResource(R.string.slop_kpi_friction_label),
                 valueColor = PianoGreen,
                 modifier = Modifier.weight(1f)
             )
         }
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-            text = "✨ Shipped with Slopstrap™ · Autonomous Acoustic Cloud",
+            text = stringResource(R.string.slop_footer),
             color = TextSecondary,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,

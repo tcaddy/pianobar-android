@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Pianobar</string>
+    <string name="app_subtitle">Pandora Radio Client</string>
     <string name="notification_channel_name">Pianobar Media Playback</string>
     <string name="notification_channel_desc">Active radio station and playback controls for Pianobar</string>
     <string name="widget_label">Pianobar Player</string>
@@ -8,6 +9,7 @@
     <string name="widget_default_title">Pianobar</string>
     <string name="widget_default_subtitle">Pandora Radio Client • QuickMix</string>
     <string name="widget_subtitle_sign_in">Pandora Radio Client • Tap to sign in</string>
+    <string name="widget_subtitle_tuning">Tuning %1$s...</string>
     <string name="widget_cd_open_app">Open Pianobar</string>
     <string name="widget_cd_artwork">Album artwork</string>
     <string name="widget_cd_play">Play</string>
@@ -43,6 +45,7 @@
     <string name="terminal_default_artist">Pianobar</string>
     <string name="terminal_default_album">Pandora Radio</string>
     <string name="terminal_default_bitrate">AAC 192 kbps</string>
+    <string name="terminal_prompt_icon" translatable="false">"&gt;_"</string>
     <string name="terminal_shortcut_play_pause">play/pause</string>
     <string name="terminal_shortcut_next">next</string>
     <string name="terminal_shortcut_love">love</string>
@@ -53,6 +56,317 @@
     <string name="terminal_shortcut_stations">stations</string>
     <string name="terminal_shortcut_history">history</string>
     <string name="terminal_shortcut_help">help</string>
+    <string name="terminal_shortcut_button" translatable="false" formatted="false">"[%1$s] %2$s"</string>
     <string name="terminal_command_hint">Type pianobar command (p, n, +, -, s, e, help)…</string>
     <string name="terminal_send_command_cd">Send Command</string>
+    <string name="terminal_ascii_header" translatable="false">"  ____  _                 _\n |  _ \\(_) __ _ _ __  ___| |__   __ _ _ __\n | |_) | |/ _` | \'_ \\/ _ \\ \'_ \\ / _` | \'__|\n |  __/| | (_| | | |  __/ |_) | (_| | |\n |_|   |_|\\__,_|_| |_|\\___|_.__/ \\__,_|_|  v2026.10"</string>
+
+    <!-- App header and mode switch -->
+    <string name="brand_pianobar">pianobar</string>
+    <string name="brand_pianobar_slop">✨ pianobar</string>
+    <string name="header_badge_cli">CLI</string>
+    <string name="header_badge_slop">✨ AI PRO</string>
+    <string name="header_subtitle_slop">Autonomous Audio Cloud ✨</string>
+    <string name="mode_toggle_material">M3 UI</string>
+    <string name="mode_toggle_terminal">Terminal</string>
+    <string name="cd_cli_toggle">CLI Toggle</string>
+    <string name="cd_history">History</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_cast_to_device">Cast to device</string>
+    <string name="toast_snoozed">Snoozed \"%1$s\" for 30 days</string>
+    <string name="toast_connected">Connected to Pandora as %1$s</string>
+    <string name="toast_settings_saved">Pianobar settings saved</string>
+    <string name="station_quickmix_name">QuickMix</string>
+    <string name="track_artist_album">%1$s • %2$s</string>
+
+    <!-- Now Playing card -->
+    <string name="cd_station">Station</string>
+    <string name="now_playing_select_station">Select Station</string>
+    <string name="now_playing_select_station_play">Select a Station to Play</string>
+    <string name="now_playing_genre_default">Pianobar</string>
+    <string name="now_playing_genre_slop_default">Neural Mix</string>
+    <string name="now_playing_genre_format">• %1$s</string>
+    <string name="now_playing_genre_slop_format">• ✨ %1$s</string>
+    <string name="now_playing_loading_title">Loading Track...</string>
+    <string name="now_playing_loading_artist">Retrieving metadata from Pandora...</string>
+    <string name="now_playing_default_album">Music Genome Stream</string>
+    <string name="now_playing_album_year">%1$s (%2$s)</string>
+    <string name="now_playing_bitrate_slop">⚡ %1$s</string>
+    <string name="cd_album_artwork">Album Artwork</string>
+    <string name="cd_generic_music_note">Generic Music Note</string>
+    <string name="cd_love_song">Love Song (+)</string>
+    <string name="cd_ban_song">Ban Song (-)</string>
+    <string name="action_pause">Pause (p)</string>
+    <string name="action_play">Play (p)</string>
+    <string name="action_skip">Skip (n)</string>
+    <string name="action_close">Close</string>
+    <string name="cd_skip_song">Skip Song (n)</string>
+    <string name="cd_tired_song">I\'m tired of this song (t)</string>
+    <string name="cd_explain_song">Why is this playing? (e)</string>
+    <string name="now_playing_explain_button">Why is this playing?</string>
+    <string name="now_playing_key_e" translatable="false">(e)</string>
+    <string name="now_playing_bookmark_button">Bookmark this song</string>
+    <string name="now_playing_bookmarked">Bookmarked</string>
+    <string name="now_playing_key_b" translatable="false">(b)</string>
+
+    <!-- Song history -->
+    <string name="history_title">Song History</string>
+    <plurals name="history_count">
+        <item quantity="one">%1$d track played during this session</item>
+        <item quantity="other">%1$d tracks played during this session</item>
+    </plurals>
+    <string name="history_empty_title">No history yet</string>
+    <string name="history_empty_body">Songs will appear here as you stream radio stations.</string>
+    <string name="history_cd_love">Love</string>
+    <string name="history_cd_banned">Banned</string>
+
+    <!-- Song explanation dialog -->
+    <string name="explain_title">Song Explanation</string>
+    <string name="explain_subtitle">Music Genome Project attributes</string>
+    <string name="explain_icon_letter" translatable="false">e</string>
+    <string name="explain_track_title_quote">\"%1$s\"</string>
+    <string name="explain_station">Station: %1$s</string>
+    <string name="explain_section_header">Genome Attributes &amp; Selection Reasoning:</string>
+    <string name="explain_loading">Querying Pandora Music Genome...</string>
+    <string name="explain_empty">No explanation provided by Pandora for this track.</string>
+    <string name="explain_retry">Retry</string>
+    <string name="explain_cli_hint" translatable="false">"$ pianobar --explain"</string>
+
+    <!-- Stations sheet -->
+    <string name="stations_title">Pandora Stations</string>
+    <string name="stations_count">%1$d stations available in Pianobar</string>
+    <string name="action_import">Import</string>
+    <string name="action_create">Create</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="cd_create_station">Create Station</string>
+    <string name="import_title">Import Personal Stations</string>
+    <string name="import_desc">Paste your Pandora station names or artist/genre seeds (separated by commas or new lines):</string>
+    <string name="import_placeholder">e.g. Miles Davis Radio, Daft Punk, Lo-Fi Beats, Classical Piano</string>
+    <string name="import_submit">Add Stations to Tuner</string>
+    <string name="create_station_title">New Station Seed</string>
+    <string name="create_station_seed_label">Artist, Song, or Genre Seed</string>
+    <string name="create_station_seed_placeholder">e.g. Bill Evans, Debussy, Lo-Fi Piano</string>
+    <string name="create_station_label">Station Label</string>
+    <string name="create_station_submit">Initialize Station Stream</string>
+    <string name="stations_search_placeholder">Search stations by name or genre...</string>
+    <string name="cd_search_stations">Search Stations</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="stations_search_empty">No stations match \"%1$s\"</string>
+    <string name="stations_quickmix_badge">QuickMix</string>
+    <string name="cd_include_in_quickmix">Include \"%1$s\" in QuickMix</string>
+    <string name="cd_delete_station">Delete Station</string>
+    <string name="station_radio_suffix">Radio</string>
+
+    <!-- Settings sheet -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Pandora protocol &amp; streaming configuration</string>
+    <string name="account_active">Pandora Account Active</string>
+    <string name="account_not_signed_in">Not Signed In</string>
+    <string name="action_sign_out">Sign Out</string>
+    <string name="account_logged_in_as">Logged in as: %1$s</string>
+    <string name="account_sign_in_prompt">Sign in below to sync your personalized stations and playlists from Pandora.</string>
+    <string name="credentials_title">Pandora Account Credentials</string>
+    <string name="credentials_desc">Enter your Pandora email/username and password. Credentials are securely stored on your device.</string>
+    <string name="credentials_email_label">Pandora Email / Username</string>
+    <string name="credentials_email_placeholder">e.g. user@example.com</string>
+    <string name="credentials_password_label">Password or Auth Token</string>
+    <string name="credentials_password_placeholder">Enter account password</string>
+    <string name="cd_hardware_security">Hardware Security</string>
+    <string name="credentials_encryption_note">Encrypted with Android Keystore (AES-256-GCM)</string>
+    <string name="playback_quality_title">Playback &amp; Stream Quality</string>
+    <string name="playback_quality_label">High Quality Audio (AAC 192 kbps)</string>
+    <string name="playback_quality_desc_subscriber">Pandora Plus/Premium high bitrate audio streaming</string>
+    <string name="playback_quality_desc_free">Requires Pandora Plus or Premium. Free accounts use standard quality.</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_subtitle">Curated palette &amp; typography · applies everywhere instantly</string>
+    <string name="sleep_timer_title">Sleep Timer</string>
+    <string name="sleep_timer_stopping">Stopping in %1$s</string>
+    <string name="sleep_timer_desc">Automatically stop playback after set duration</string>
+    <string name="sleep_timer_preset_minutes">%1$dm</string>
+    <string name="shortcuts_title">Pianobar CLI Shortcuts Reference</string>
+    <string name="shortcut_cmd_format" translatable="false">"[%1$s] "</string>
+    <string name="shortcut_play_pause">Play or pause current song</string>
+    <string name="shortcut_next">Skip to next song</string>
+    <string name="shortcut_love">Love song (thumbs up)</string>
+    <string name="shortcut_ban">Ban song (thumbs down)</string>
+    <string name="shortcut_tired">Tired of song (snooze 1 month)</string>
+    <string name="shortcut_bookmark">Bookmark song or artist</string>
+    <string name="shortcut_explain">Explain why song is playing (Music Genome)</string>
+    <string name="shortcut_stations">Select or switch station</string>
+    <string name="shortcut_history">Show recent play history</string>
+    <string name="shortcut_sleep">Toggle 30m sleep timer (or: sleep &lt;mins&gt;)</string>
+    <string name="shortcut_quit">Quit playback</string>
+    <string name="save_connect_account">Save &amp; Connect Account</string>
+    <string name="save_settings">Save Settings</string>
+    <string name="theme_midnight_name">Midnight</string>
+    <string name="theme_midnight_caption">Deep oceanic slate · phosphor green</string>
+    <string name="theme_amber_crt_name">Amber CRT</string>
+    <string name="theme_amber_crt_caption">P3 phosphor · IBM Plex Mono</string>
+    <string name="theme_ice_name">Ice</string>
+    <string name="theme_ice_caption">Arctic slate · crisp technical sans</string>
+    <string name="theme_solarized_name">Solarized</string>
+    <string name="theme_solarized_caption">Developer dark · teal anchor</string>
+    <string name="theme_newsprint_name">Newsprint</string>
+    <string name="theme_newsprint_caption">Archival paper · Newsreader serif</string>
+    <string name="theme_ai_slop_name">AI Slop</string>
+    <string name="theme_ai_slop_caption">Violet → cyan · peak vibecoded</string>
+    <string name="theme_ai_slop_name_prefixed">✨ %1$s</string>
+    <string name="theme_swatch_sample" translatable="false">Aa</string>
+    <string name="theme_cd_format">%1$s: %2$s</string>
+
+    <!-- AI Slop parody theme -->
+    <string name="slop_status_buffering">QUANTUM GENOME SYNCING...</string>
+    <string name="slop_status_playing">ALL SYSTEMS VIBING · ENGINE LIVE</string>
+    <string name="slop_status_idle">NEURAL STANDBY · READY TO SHIP</string>
+    <string name="slop_badge">✨ SLOP v2</string>
+    <string name="slop_kpi_vibes_value" translatable="false" formatted="false">99.9%</string>
+    <string name="slop_kpi_vibes_label">VIBES</string>
+    <string name="slop_kpi_velocity_value" translatable="false">10x</string>
+    <string name="slop_kpi_velocity_label">VELOCITY</string>
+    <string name="slop_kpi_friction_value">ZERO</string>
+    <string name="slop_kpi_friction_label">FRICTION</string>
+    <string name="slop_footer">✨ Shipped with Slopstrap™ · Autonomous Acoustic Cloud</string>
+
+    <!-- Notification -->
+    <string name="notification_default_station">Pianobar Radio</string>
+    <string name="media_metadata_description">Pianobar Pandora Client • %1$s</string>
+
+    <!-- Player manager log and error messages -->
+    <string name="cast_default_device">Chromecast</string>
+    <string name="log_initialized">pianobar v2026.10 (Pandora CLI Client) initialized.</string>
+    <string name="log_cast_connected">Chromecast connected: %1$s. Routing playback to the cast device.</string>
+    <string name="log_cast_disconnected">Chromecast disconnected. Returning playback to this device.</string>
+    <string name="log_casting">Casting \"%1$s\" by \"%2$s\" to %3$s.</string>
+    <string name="log_auth_stored">Authenticating with stored credentials for %1$s...</string>
+    <string name="log_no_credentials">No credentials configured. Please sign in to Pandora to load stations.</string>
+    <string name="log_network_auth_retry">Network restored. Retrying Pandora authentication...</string>
+    <string name="log_network_playlist_retry">Network restored. Requesting fresh playlist for \"%1$s\"...</string>
+    <string name="log_selected_station">Selected station: \"%1$s\" (%2$s)</string>
+    <string name="log_cached_playlist_expired_station">Cached playlist for \"%1$s\" expired. Fetching fresh tracks...</string>
+    <string name="log_receiving_playlist">Receiving new playlist for \"%1$s\"...</string>
+    <string name="log_loaded_tracks">Loaded %1$d tracks from Pandora Music Genome.</string>
+    <string name="log_network_error_playlist">Network error fetching playlist: %1$s. Tuner connection reset.</string>
+    <string name="log_could_not_load">Could not load tracks for \"%1$s\". Waiting for network or tap Skip [n] to retry.</string>
+    <string name="log_replenished">Replenished playlist with %1$d additional tracks from Pandora.</string>
+    <string name="log_station_line">Station \"%1$s\" (%2$s)</string>
+    <string name="log_no_station">No Station</string>
+    <string name="log_now_playing_line">"|&gt;  \"%1$s\" by \"%2$s\" on \"%3$s\""</string>
+    <string name="log_stream_info">Stream: %1$s • Genome ID: %2$s</string>
+    <string name="log_stream_timeout">Stream timed out on \"%1$s\". Skipping to next track...</string>
+    <string name="log_prepared_while_paused">Stream prepared while paused or call active; staying paused.</string>
+    <string name="log_started_streaming">Started streaming playback.</string>
+    <string name="log_stream_stalled_buffering">Stream stalled buffering on \"%1$s\". Skipping...</string>
+    <string name="log_track_finished">Track finished. Transitioning to next song...</string>
+    <string name="log_streaming_error">Streaming error (%1$d, %2$d) on \"%3$s\".</string>
+    <string name="log_player_init_error">Error initializing player: %1$s</string>
+    <string name="log_stream_failed_recovery">Stream failed (%1$s) after refreshing playlist. Scheduling recovery or tap Skip [n] to retry.</string>
+    <string name="log_cached_stale_discard">Cached playlist expired/stale (%1$s). Discarding %2$d cached tracks and requesting fresh playlist from Pandora...</string>
+    <string name="log_request_fresh_after_failure">Requesting fresh playlist from Pandora after stream failure (%1$s)...</string>
+    <string name="log_skip_failed_track">Skipping failed track -&gt; Next: \"%1$s\"</string>
+    <string name="log_no_playable_tracks">No playable tracks available (%1$s). Scheduling recovery or tap Skip [n] to retry.</string>
+    <string name="log_auto_recovering">Auto-recovering stalled stream for \"%1$s\"...</string>
+    <string name="log_blocked_playback">Blocked playback: active phone call or audio focus unavailable.</string>
+    <string name="reason_becoming_noisy">Audio output changed (Bluetooth/headset disconnected). Playback paused.</string>
+    <string name="reason_prepare_timeout">prepare timeout</string>
+    <string name="reason_buffering_stall">buffering stall</string>
+    <string name="reason_media_player_error">MediaPlayer error (%1$d, %2$d)</string>
+    <string name="reason_player_init_error">Player init error: %1$s</string>
+    <string name="reason_playback_stall">playback stall</string>
+    <string name="reason_player_stopped">player stopped unexpectedly</string>
+    <string name="reason_call_audio_detected">Active call/communication audio detected (mode=%1$d).</string>
+    <string name="reason_audio_focus_lost">Audio focus lost permanently.</string>
+    <string name="reason_audio_focus_lost_call">Audio focus lost for active call.</string>
+    <string name="reason_audio_focus_lost_transient">Audio focus lost transiently.</string>
+    <string name="reason_call_audio_duck">Call audio active during duck request.</string>
+    <string name="log_cast_resumed">Cast playback resumed.</string>
+    <string name="log_cached_stream_expired">Cached stream expired after pause/network change. Fetching fresh tracks...</string>
+    <string name="log_playback_started">Playback started.</string>
+    <string name="log_playback_paused">Playback paused.</string>
+    <string name="log_retry_login">Retrying Pandora login &amp; station sync...</string>
+    <string name="log_discard_stale">Discarding stale cached playlist (%1$d tracks) after network/stream failure...</string>
+    <string name="log_cached_playlist_expired">Cached playlist expired. Fetching fresh songs from Pandora...</string>
+    <string name="log_skip_track">Skipping track -&gt; Next: \"%1$s\"</string>
+    <string name="log_request_fresh_tracks">Requesting fresh tracks from Pandora tuner...</string>
+    <string name="log_already_loved">Song \"%1$s\" is already loved.</string>
+    <string name="log_loved">Loved song \"%1$s\" by \"%2$s\"!</string>
+    <string name="log_banned">Banned song \"%1$s\" by \"%2$s\". Skipping now...</string>
+    <string name="log_tired">Tired of song \"%1$s\". Snoozing from playlist for 30 days.</string>
+    <string name="log_already_bookmarked">Song \"%1$s\" is already bookmarked.</string>
+    <string name="log_bookmarked">Bookmarked song \"%1$s\" by \"%2$s\".</string>
+    <string name="error_no_track_playing">No track currently playing.</string>
+    <string name="log_no_track_explain">No track playing to explain.</string>
+    <string name="log_receiving_explanation">Receiving explanation for \"%1$s\" from Music Genome...</string>
+    <string name="error_explain_unavailable">Unable to retrieve Music Genome explanation from Pandora.</string>
+    <string name="error_explain_failed">Unable to retrieve Music Genome explanation: %1$s</string>
+    <string name="network_error">Network error</string>
+    <string name="log_command_echo" translatable="false">"&gt; %1$s"</string>
+    <string name="log_history_header">Recent Song History (%1$d items):</string>
+    <string name="log_history_item" translatable="false">"%1$d. \"%2$s\" - %3$s"</string>
+    <string name="log_stations_header">Available Stations:</string>
+    <string name="log_station_item" translatable="false">"[%1$d] %2$s %3$s (%4$s)"</string>
+    <string name="log_station_switch_hint">To switch station, tap station chip or type station index e.g. \'0\'</string>
+    <string name="log_stopping_session">Stopping playback session.</string>
+    <string name="log_help_header">Pianobar CLI Commands:</string>
+    <string name="log_help_line_1">p: Play/Pause | n: Next song | +: Love song | -: Ban song</string>
+    <string name="log_help_line_2">t: Tired (snooze) | b: Bookmark | e: Explain song | s: Stations</string>
+    <string name="log_help_line_3">h: Song History | sleep: Toggle 30m Sleep Timer | q: Stop playback</string>
+    <string name="log_sleep_usage">Usage: sleep &lt;minutes&gt; (e.g., \'sleep 45\') or \'sleep\' to toggle</string>
+    <string name="log_unknown_command">Unknown command: \'%1$s\'. Type \'help\' for shortcut list.</string>
+    <string name="log_sleep_activated">Sleep timer activated: stopping playback in %1$d minutes.</string>
+    <string name="log_sleep_restored">Sleep timer restored: stopping playback in %1$d seconds.</string>
+    <string name="log_sleep_expired">Sleep timer expired: Stopping music playback now. Goodnight!</string>
+    <string name="log_sleep_cancelled">Sleep timer cancelled.</string>
+    <string name="log_track_end_stream">Track reached end of stream on \"%1$s\". Advancing to next song...</string>
+    <string name="log_playback_stalled">Playback stalled on \"%1$s\". Skipping to next track...</string>
+    <string name="log_track_completed">Track completed on \"%1$s\". Advancing to next song...</string>
+    <string name="log_stream_stopped_unexpectedly">Stream stopped unexpectedly on \"%1$s\". Skipping to next track...</string>
+    <string name="log_loaded_stations">Loaded %1$d personalized Pandora stations into tuner (alphabetized).</string>
+    <string name="log_resuming_station">Resuming station: \"%1$s\"</string>
+    <string name="log_no_stations">No stations found on this Pandora account. Create a station to start.</string>
+    <string name="log_login_error">Pandora Login Error: %1$s</string>
+    <string name="log_network_login_retry">Network unavailable during login (%1$s). Will auto-retry when network recovers or tap Skip [n].</string>
+    <string name="log_signed_out">Signed out from Pandora account.</string>
+    <string name="log_credentials_cleared">Credentials cleared. Switched to Guest Mode.</string>
+    <string name="log_initiating_handshake">Initiating Pandora JSON-RPC v5 partner handshake (android)...</string>
+    <string name="log_connecting_tuner">Connecting to tuner.pandora.com...</string>
+    <string name="log_auth_succeeded">Pandora authentication succeeded (User ID: %1$s)</string>
+    <string name="log_session_established">Blowfish session established. Syncing station list...</string>
+    <string name="log_sign_in_create">Sign in to create Pandora stations.</string>
+    <string name="log_no_match">No Pandora match found for \"%1$s\".</string>
+    <string name="log_create_failed">Could not create Pandora station for \"%1$s\".</string>
+    <string name="log_rename_rejected">Station created, but Pandora rejected the name \"%1$s\".</string>
+    <string name="log_station_created">Station created: \"%1$s\" seeded from \"%2$s\"</string>
+    <string name="log_cannot_delete_quickmix">Cannot delete default QuickMix station.</string>
+    <string name="log_sign_in_delete">Sign in to delete Pandora stations.</string>
+    <string name="log_delete_rejected">Pandora rejected the request to delete \"%1$s\".</string>
+    <string name="log_station_deleted">Deleted station \"%1$s\"</string>
+    <string name="log_quickmix_self">The QuickMix station cannot include itself.</string>
+    <string name="log_sign_in_quickmix">Sign in to change QuickMix stations.</string>
+    <string name="log_quickmix_update_rejected">Pandora rejected the QuickMix update.</string>
+    <string name="log_quickmix_added">Added \"%1$s\" to QuickMix.</string>
+    <string name="log_quickmix_removed">Removed \"%1$s\" from QuickMix.</string>
+    <string name="log_switched_mode">Switched view mode to: %1$s</string>
+    <string name="mode_cli_name">Terminal CLI Mode</string>
+    <string name="mode_material_name">Material 3 UI Mode</string>
+
+    <!-- Pandora API and preferences errors -->
+    <string name="auth_error_missing_partner_token">Missing partner token</string>
+    <string name="auth_error_missing_partner_id">Missing partner ID</string>
+    <string name="auth_error_http">Pandora server HTTP %1$d</string>
+    <string name="auth_error_invalid_login">Invalid username and/or password</string>
+    <string name="auth_error_code">%1$s (Code %2$d)</string>
+    <string name="auth_error_rejected">Authentication rejected</string>
+    <string name="auth_error_network">Network error connecting to Pandora tuner</string>
+    <string name="auth_error_partner_http">Partner handshake rejected with HTTP %1$d</string>
+    <string name="auth_error_partner_failed">Partner handshake failed</string>
+    <string name="station_description_fallback">Pandora Station: %1$s</string>
+    <string name="station_name_fallback">Station %1$d</string>
+    <string name="artist_name_fallback">Unknown Artist</string>
+    <string name="pandora_radio_default">Pandora Radio</string>
+    <string name="explain_prefix">"We\'re playing this track because it features "</string>
+    <string name="explain_separator" translatable="false">", "</string>
+    <string name="explain_last_separator">" and "</string>
+    <string name="prefs_error_read">Saved password could not be read. Please sign in again.</string>
+    <string name="prefs_error_save">Could not save password securely. Please sign in again.</string>
+    <string name="prefs_error_save_generic">Could not save password securely.</string>
 </resources>

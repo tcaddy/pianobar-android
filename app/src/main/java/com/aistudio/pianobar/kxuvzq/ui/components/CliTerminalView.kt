@@ -120,13 +120,7 @@ fun CliTerminalView(
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = """
-  ____  _                 _
- |  _ \(_) __ _ _ __  ___| |__   __ _ _ __
- | |_) | |/ _` | '_ \/ _ \ '_ \ / _` | '__|
- |  __/| | (_| | | |  __/ |_) | (_| | |
- |_|   |_|\__,_|_| |_|\___|_.__/ \__,_|_|  v2026.10
-                    """.trimIndent(),
+                    text = stringResource(R.string.terminal_ascii_header),
                     style = if (isSlop) {
                         TextStyle(
                             brush = AiSlopGradients.textBrush,
@@ -250,7 +244,7 @@ fun CliTerminalView(
                         .testTag("cli_btn_$key")
                 ) {
                     Text(
-                        text = "[$key] $label",
+                        text = stringResource(R.string.terminal_shortcut_button, key, label),
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp
                     )
@@ -315,7 +309,7 @@ fun CliTerminalView(
                 },
                 leadingIcon = {
                     Text(
-                        text = ">_",
+                        text = stringResource(R.string.terminal_prompt_icon),
                         fontFamily = MonoFontFamily,
                         color = TerminalPrompt,
                         fontWeight = FontWeight.Bold,

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +91,7 @@ fun StationSelectionSheet(
     var newStationName by remember { mutableStateOf("") }
     var newStationSeed by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
+    val radioSuffix = stringResource(R.string.station_radio_suffix)
 
     // Alphabetize stations (case-insensitive) and filter by searchQuery
     val filteredStations = remember(stations, searchQuery) {
@@ -133,13 +135,13 @@ fun StationSelectionSheet(
             ) {
                 Column {
                     Text(
-                        text = "Pandora Stations",
+                        text = stringResource(R.string.stations_title),
                         color = TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${stations.size} stations available in Pianobar",
+                        text = stringResource(R.string.stations_count, stations.size),
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -152,7 +154,7 @@ fun StationSelectionSheet(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.tvFocusHighlight(shape = RoundedCornerShape(12.dp))
                     ) {
-                        Text(if (showImportDialog) "Close" else "Import")
+                        Text(stringResource(if (showImportDialog) R.string.action_close else R.string.action_import))
                     }
 
                     Button(
@@ -171,11 +173,11 @@ fun StationSelectionSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "Create Station",
+                            contentDescription = stringResource(R.string.cd_create_station),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (showCreateForm) "Cancel" else "Create")
+                        Text(stringResource(if (showCreateForm) R.string.action_cancel else R.string.action_create))
                     }
                 }
             }
@@ -192,14 +194,14 @@ fun StationSelectionSheet(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Import Personal Stations",
+                            text = stringResource(R.string.import_title),
                             color = PianoPurple,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Paste your Pandora station names or artist/genre seeds (separated by commas or new lines):",
+                            text = stringResource(R.string.import_desc),
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
@@ -208,7 +210,7 @@ fun StationSelectionSheet(
                         OutlinedTextField(
                             value = importText,
                             onValueChange = { importText = it },
-                            placeholder = { Text("e.g. Miles Davis Radio, Daft Punk, Lo-Fi Beats, Classical Piano") },
+                            placeholder = { Text(stringResource(R.string.import_placeholder)) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(110.dp),
@@ -224,7 +226,7 @@ fun StationSelectionSheet(
                             onClick = {
                                 val seeds = importText.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }
                                 seeds.forEach { seed ->
-                                    val stationName = if (seed.endsWith("Radio", ignoreCase = true)) seed else "$seed Radio"
+                                    val stationName = if (seed.endsWith(radioSuffix, ignoreCase = true)) seed else "$seed $radioSuffix"
                                     onCreateStation(stationName, seed)
                                 }
                                 importText = ""
@@ -234,7 +236,7 @@ fun StationSelectionSheet(
                             colors = ButtonDefaults.buttonColors(containerColor = PianoPurple, contentColor = PianoOnAccentAlt),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Add Stations to Tuner", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.import_submit), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -252,7 +254,7 @@ fun StationSelectionSheet(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "New Station Seed",
+                            text = stringResource(R.string.create_station_title),
                             color = PianoCyan,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -263,12 +265,12 @@ fun StationSelectionSheet(
                             value = newStationSeed,
                             onValueChange = {
                                 newStationSeed = it
-                                if (newStationName.isBlank() || newStationName.endsWith("Radio")) {
-                                    newStationName = if (it.isNotBlank()) "$it Radio" else ""
+                                if (newStationName.isBlank() || newStationName.endsWith(radioSuffix)) {
+                                    newStationName = if (it.isNotBlank()) "$it $radioSuffix" else ""
                                 }
                             },
-                            label = { Text("Artist, Song, or Genre Seed") },
-                            placeholder = { Text("e.g. Bill Evans, Debussy, Lo-Fi Piano") },
+                            label = { Text(stringResource(R.string.create_station_seed_label)) },
+                            placeholder = { Text(stringResource(R.string.create_station_seed_placeholder)) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("station_seed_input"),
@@ -284,7 +286,7 @@ fun StationSelectionSheet(
                         OutlinedTextField(
                             value = newStationName,
                             onValueChange = { newStationName = it },
-                            label = { Text("Station Label") },
+                            label = { Text(stringResource(R.string.create_station_label)) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -301,7 +303,7 @@ fun StationSelectionSheet(
                             onClick = {
                                 if (newStationSeed.isNotBlank()) {
                                     onCreateStation(
-                                        newStationName.ifBlank { "${newStationSeed.trim()} Radio" },
+                                        newStationName.ifBlank { "${newStationSeed.trim()} $radioSuffix" },
                                         newStationSeed.trim()
                                     )
                                     newStationName = ""
@@ -315,7 +317,7 @@ fun StationSelectionSheet(
                             colors = ButtonDefaults.buttonColors(containerColor = PianoCyan, contentColor = PianoOnAccent),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Initialize Station Stream", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.create_station_submit), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -330,11 +332,11 @@ fun StationSelectionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("station_search_input"),
-                placeholder = { Text("Search stations by name or genre...", color = TextSecondary, fontSize = 14.sp) },
+                placeholder = { Text(stringResource(R.string.stations_search_placeholder), color = TextSecondary, fontSize = 14.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "Search Stations",
+                        contentDescription = stringResource(R.string.cd_search_stations),
                         tint = TextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -344,7 +346,7 @@ fun StationSelectionSheet(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = stringResource(R.string.cd_clear_search),
                                 tint = TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -388,7 +390,7 @@ fun StationSelectionSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "No stations match \"$searchQuery\"",
+                                    text = stringResource(R.string.stations_search_empty, searchQuery),
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
@@ -403,6 +405,7 @@ fun StationSelectionSheet(
                 ) { index ->
                     val station = filteredStations[index]
                     val isSelected = station.id == currentStationId
+                    val quickMixDescription = stringResource(R.string.cd_include_in_quickmix, station.name)
 
                     Surface(
                         modifier = Modifier
@@ -459,7 +462,7 @@ fun StationSelectionSheet(
                                     if (station.isQuickMix) {
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "QuickMix",
+                                            text = stringResource(R.string.stations_quickmix_badge),
                                             color = PianoPurple,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -492,7 +495,7 @@ fun StationSelectionSheet(
                                     modifier = Modifier
                                         .testTag("station_quickmix_${station.id}")
                                         .semantics {
-                                            contentDescription = "Include \"${station.name}\" in QuickMix"
+                                            contentDescription = quickMixDescription
                                         },
                                     colors = SwitchDefaults.colors(
                                         checkedTrackColor = PianoPurple,
@@ -510,7 +513,7 @@ fun StationSelectionSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete Station",
+                                        contentDescription = stringResource(R.string.cd_delete_station),
                                         tint = PianoRed.copy(alpha = 0.8f),
                                         modifier = Modifier.size(18.dp)
                                     )
