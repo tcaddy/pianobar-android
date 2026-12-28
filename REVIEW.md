@@ -33,7 +33,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | open |
 | ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | open |
 | ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | open |
-| ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | open |
+| ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
 | ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | open |
 | UI-1 | UI / i18n | Most visible UI text and content descriptions are hard-coded English | Medium | in progress |
@@ -475,7 +475,7 @@ collector no longer fires on log lines.
 ### ARCH-7: No ViewModel layer, though README says MVVM and dependencies are present
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** README says "Architecture: MVVM with Kotlin Coroutines &
 StateFlow". There are no `ViewModel` imports in `app/src/main`. The app
 includes `androidx-lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`,
@@ -489,7 +489,11 @@ not use. New contributors look for ViewModels that are not there.
 - Update README to describe what exists: "Singleton player manager with
   StateFlow, consumed directly by Compose". Remove the unused lifecycle
   dependencies (BUILD-1).
-- Or introduce real ViewModels that expose screen state and call the manager.
+- Or introduce real ViewModels that expose screen   state and call the manager.
+
+**Result:** README now says "Singleton player manager with Kotlin Coroutines &
+StateFlow, consumed directly by Compose". The unused lifecycle dependencies
+were removed in BUILD-1.
 
 **Verification:** README matches the code. `./gradlew :app:assembleDebug`
 still passes after dependency removal, and no import errors appear.
