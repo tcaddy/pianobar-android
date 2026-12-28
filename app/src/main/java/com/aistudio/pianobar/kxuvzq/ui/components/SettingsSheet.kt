@@ -638,49 +638,49 @@ fun SettingsSheet(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, PianoSurfaceBorder, RoundedCornerShape(12.dp)),
-            color = PianoSurface
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "Pianobar CLI Shortcuts Reference",
-                    color = PianoGreen,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val shortcuts = listOf(
-                    "p" to "Play or pause current song",
-                    "n" to "Skip to next song",
-                    "+" to "Love song (thumbs up)",
-                    "-" to "Ban song (thumbs down)",
-                    "t" to "Tired of song (snooze 1 month)",
-                    "b" to "Bookmark song or artist",
-                    "e" to "Explain why song is playing (Music Genome)",
-                    "s" to "Select or switch station",
-                    "h" to "Show recent play history",
-                    "sleep" to "Toggle 30m sleep timer (or: sleep <mins>)",
-                    "q" to "Quit playback"
-                )
-                shortcuts.forEach { (cmd, desc) ->
-                    Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                        Text(
-                            text = "[$cmd] ",
-                            fontFamily = MonoFontFamily,
-                            color = PianoGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = desc,
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, PianoSurfaceBorder, RoundedCornerShape(12.dp)),
+                color = PianoSurface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Pianobar CLI Shortcuts Reference",
+                        color = PianoGreen,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val shortcuts = listOf(
+                        "p" to "Play or pause current song",
+                        "n" to "Skip to next song",
+                        "+" to "Love song (thumbs up)",
+                        "-" to "Ban song (thumbs down)",
+                        "t" to "Tired of song (snooze 1 month)",
+                        "b" to "Bookmark song or artist",
+                        "e" to "Explain why song is playing (Music Genome)",
+                        "s" to "Select or switch station",
+                        "h" to "Show recent play history",
+                        "sleep" to "Toggle 30m sleep timer (or: sleep <mins>)",
+                        "q" to "Quit playback"
+                    )
+                    shortcuts.forEach { (cmd, desc) ->
+                        Row(modifier = Modifier.padding(vertical = 2.dp)) {
+                            Text(
+                                text = "[$cmd] ",
+                                fontFamily = MonoFontFamily,
+                                color = PianoGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = desc,
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
-        }
 
         Spacer(modifier = Modifier.height(18.dp))
 
