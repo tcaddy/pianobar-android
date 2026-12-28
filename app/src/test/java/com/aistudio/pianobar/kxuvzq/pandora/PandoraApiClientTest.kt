@@ -47,6 +47,8 @@ class PandoraApiClientTest {
         wireMock.stop()
     }
 
+    private fun <T> ok(result: PandoraResult<T>): T = (result as PandoraResult.Success).value
+
     private fun encryptSyncTime(unixSec: Long): String {
         val plain = "abcd$unixSec".toByteArray(Charsets.UTF_8)
         val paddedLen = if (plain.size % 8 == 0) plain.size else plain.size + (8 - plain.size % 8)
@@ -270,16 +272,16 @@ class PandoraApiClientTest {
         val api = PandoraApiClient(baseEndpoint = endpoint, httpClient = shortTimeoutClient)
         assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
 
-        val batch1 = api.fetchStationPlaylist("st-1")
+        val batch1 = ok(api.fetchStationPlaylist("st-1"))
         assertEquals(1, batch1.size)
         assertEquals("https://audio.example.com/stream1.mp4", batch1[0].streamUrl)
         assertEquals("https://img.example.com/cover1.jpg", batch1[0].artworkUrl)
 
-        val batch2 = api.fetchStationPlaylist("st-1")
+        val batch2 = ok(api.fetchStationPlaylist("st-1"))
         assertEquals(1, batch2.size)
         assertEquals("https://audio.example.com/stream2.mp3", batch2[0].streamUrl)
 
-        val batch3 = api.fetchStationPlaylist("st-1")
+        val batch3 = ok(api.fetchStationPlaylist("st-1"))
         assertEquals(1, batch3.size)
         assertEquals("Gymnopedie", batch3[0].title)
 
@@ -324,11 +326,13 @@ class PandoraApiClientTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         api.loginAndFetchStations("user@example.com", "secret")
 
-        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-1", isPositive = true))
-        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-2", isPositive = false))
-        assertTrue(api.addSongBookmark(trackToken = "tr-3"))
-        assertTrue(api.sleepSong(trackToken = "tr-4"))
-        assertFalse(api.sleepSong(trackToken = "tr-4"))
+        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-1", isPositive = true) is PandoraResult.Success)
+        assertTrue(api.addFeedback(stationToken = "st-9", trackToken = "tr-2", isPositive = false) is PandoraResult.Success)
+        assertTrue(api.addSongBookmark(trackToken = "tr-3") is PandoraResult.Success)
+        assertTrue(api.sleepSong(trackToken = "tr-4") is PandoraResult.Success)
+        val rejected = api.sleepSong(trackToken = "tr-4")
+        assertTrue(rejected is PandoraResult.Failure.Api)
+        assertEquals(1000, (rejected as PandoraResult.Failure.Api).code)
 
         val feedbackRequests = wireMock.findAll(
             postRequestedFor(urlPathEqualTo("/services/json/"))
@@ -383,8 +387,8 @@ class PandoraApiClientTest {
         assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
 
         ShadowLog.clear()
-        api.fetchStationPlaylist("st-1")
-        assertNull(api.explainTrack("tr-1"))
+        assertTrue(api.fetchStationPlaylist("st-1") is PandoraResult.Failure.Api)
+        assertTrue(api.explainTrack("tr-1") is PandoraResult.Failure.Api)
 
         val logs = ShadowLog.getLogs().map { it.msg }
         assertTrue(logs.any { it.contains("Failed to retrieve playlist: code=1003") })
@@ -463,9 +467,9 @@ class PandoraApiClientTest {
         ).single()
         assertTrue(decryptClientPayload(loginRequest.bodyAsString).getBoolean("returnIsSubscriber"))
 
-        val highQuality = api.fetchStationPlaylist("st-1", highQuality = true)
+        val highQuality = ok(api.fetchStationPlaylist("st-1", highQuality = true))
         assertEquals("https://audio.example.com/hq.mp3", highQuality.single().streamUrl)
-        val standard = api.fetchStationPlaylist("st-1", highQuality = false)
+        val standard = ok(api.fetchStationPlaylist("st-1", highQuality = false))
         assertEquals("https://audio.example.com/std.aac", standard.single().streamUrl)
     }
 
@@ -543,15 +547,15 @@ class PandoraApiClientTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
 
-        assertEquals("R123", api.searchMusicToken("Miles Davis"))
-        val created = api.createStation("R123")!!
+        assertEquals("R123", ok(api.searchMusicToken("Miles Davis")))
+        val created = ok(api.createStation("R123"))
         assertEquals("st-new", created.id)
         assertEquals("Miles Davis Radio", created.name)
-        assertTrue(api.renameStation("st-new", "Road Trip"))
-        assertTrue(api.setQuickMix(listOf("st-new", "st-2")))
-        assertTrue(api.deleteStation("st-new"))
+        assertTrue(api.renameStation("st-new", "Road Trip") is PandoraResult.Success)
+        assertTrue(api.setQuickMix(listOf("st-new", "st-2")) is PandoraResult.Success)
+        assertTrue(api.deleteStation("st-new") is PandoraResult.Success)
 
-        val stations = api.fetchUserStations()
+        val stations = ok(api.fetchUserStations())
         assertEquals(3, stations.size)
         assertTrue(stations.first { it.id == "qm-tok" }.isQuickMix)
         assertTrue(stations.first { it.id == "st-2" }.isInQuickMix)
@@ -598,5 +602,54 @@ class PandoraApiClientTest {
                 .withQueryParam("user_id", equalTo("u1"))
         ).single()
         assertEquals("st-new", decryptClientPayload(deleteRequest.bodyAsString).getString("stationToken"))
+    }
+
+    @Test
+    fun nonLoginMethods_distinguishHttpApiAndNetworkFailures() = runBlocking {
+        stubHandshake()
+        val api = PandoraApiClient(baseEndpoint = endpoint)
+        assertTrue(api.loginAndFetchStations("user@example.com", "secret") is PandoraAuthResult.Success)
+
+        val calls: List<Pair<String, suspend () -> PandoraResult<*>>> = listOf(
+            "user.getStationList" to { api.fetchUserStations() },
+            "music.search" to { api.searchMusicToken("Miles Davis") },
+            "station.createStation" to { api.createStation("R123") },
+            "station.renameStation" to { api.renameStation("st-1", "New Name") },
+            "station.deleteStation" to { api.deleteStation("st-1") },
+            "user.setQuickMix" to { api.setQuickMix(listOf("st-1")) },
+            "station.getPlaylist" to { api.fetchStationPlaylist("st-1") },
+            "track.explainTrack" to { api.explainTrack("tr-1") },
+            "station.addFeedback" to { api.addFeedback("st-1", "tr-1", true) },
+            "bookmark.addSongBookmark" to { api.addSongBookmark("tr-1") },
+            "user.sleepSong" to { api.sleepSong("tr-1") }
+        )
+
+        fun stubFailure(method: String, response: com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder) {
+            wireMock.stubFor(
+                post(urlPathEqualTo("/services/json/"))
+                    .withQueryParam("method", equalTo(method))
+                    .willReturn(response)
+            )
+        }
+
+        for ((method, call) in calls) {
+            stubFailure(method, aResponse().withStatus(500).withBody("Server Error"))
+            val httpFailure = call()
+            assertTrue("$method HTTP failure: $httpFailure", httpFailure is PandoraResult.Failure.Http)
+            assertEquals(500, (httpFailure as PandoraResult.Failure.Http).httpCode)
+
+            stubFailure(
+                method,
+                aResponse().withStatus(200)
+                    .withBody("""{"stat":"fail","code":1002,"message":"AUTH_INVALID_TOKEN"}""")
+            )
+            val apiFailure = call()
+            assertTrue("$method API failure: $apiFailure", apiFailure is PandoraResult.Failure.Api)
+            assertEquals(1002, (apiFailure as PandoraResult.Failure.Api).code)
+
+            stubFailure(method, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
+            val netFailure = call()
+            assertTrue("$method network failure: $netFailure", netFailure is PandoraResult.Failure.Network)
+        }
     }
 }

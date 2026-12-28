@@ -30,7 +30,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-1 | Architecture | `PianobarPlayerManager` is a 1,844-line God object | High | open |
 | ARCH-2 | Architecture | `PianobarWidgetProvider` is a 625-line provider with static caches | Medium | open |
 | ARCH-3 | Architecture | Artwork fetch, retry, and theming are written twice | Medium | open |
-| ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | in progress |
+| ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | done |
 | ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | done |
 | ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | done |
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
@@ -399,7 +399,7 @@ notification and widget get the bitmap.
 ### ARCH-4: `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors
 
 **Priority:** Medium
-**Status:** in progress
+**Status:** done
 **Evidence:** The encrypted POST pattern (build payload, encrypt, URL-encode
 `auth_token`/`partner_id`/`user_id`, build request, `.body?.string()`)
 appears in `loginAndFetchStations`, `fetchUserStations`,
@@ -420,16 +420,17 @@ helper using `.use {}` and returning a small `ApiResponse` (HTTP code, `stat`,
 `code`, `message`, body). Map errors to a sealed result. Keep `lastPassword`
 out of it (SEC-1). Keep one `USER_AGENT` constant.
 
-**Result (partial):** Added one `postText()` helper that closes every response
-with `use {}`, one `postEncrypted()` helper that builds, encrypts, and sends
-authenticated RPCs, and a single `USER_AGENT` constant. All `PandoraApiClient`
-methods use the helpers, so the three leaked responses are closed. Public
-return types are unchanged: callers still get `emptyList()`, `null`, or
-`false`, so a 500, a 1002 auth error, and a network error are not yet distinct
-for non-login methods.
+**Result:** Added `postText()` (closes every response with `use {}`),
+`postEncrypted()`, `rpc()`, `authenticatedRpc()`, and `authenticatedCommand()`
+helpers and a single `USER_AGENT` constant. Non-login methods now return a
+sealed `PandoraResult<T>`: `Success`, `Failure.Http`, `Failure.Api` (code and
+message), `Failure.Network`, and `Failure.NotAuthenticated`. Callers in
+`PianobarPlayerManager` match on the result, so HTTP, Pandora API, and network
+failures are distinct. Failure logs still show only `code` and `message`.
 
-**Verification:** WireMock tests for each method check the request shape and
-that a 500, a 1002 auth error, and a network error are distinct results.
+**Verification:** `nonLoginMethods_distinguishHttpApiAndNetworkFailures` in
+`PandoraApiClientTest` calls every non-login method against a 500, a code 1002
+API failure, and a connection reset, and checks each result type.
 
 ---
 

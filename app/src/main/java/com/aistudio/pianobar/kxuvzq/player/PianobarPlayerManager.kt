@@ -17,6 +17,7 @@ import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
 import com.aistudio.pianobar.kxuvzq.pandora.PandoraApiClient
 import com.aistudio.pianobar.kxuvzq.pandora.PandoraAuthResult
+import com.aistudio.pianobar.kxuvzq.pandora.PandoraResult
 import com.aistudio.pianobar.kxuvzq.service.PianobarPlaybackService
 import com.aistudio.pianobar.kxuvzq.widget.PianobarWidgetProvider
 import kotlinx.coroutines.CoroutineDispatcher
@@ -489,11 +490,23 @@ class PianobarPlayerManager internal constructor(
                         break
                     }
                     try {
-                        liveTracks = pandoraApiClient.fetchStationPlaylist(
-                            station.id,
-                            highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
-                        )
-                        lastError = null
+                        when (
+                            val playlistResult = pandoraApiClient.fetchStationPlaylist(
+                                station.id,
+                                highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                            )
+                        ) {
+                            is PandoraResult.Success -> {
+                                liveTracks = playlistResult.value
+                                lastError = null
+                            }
+                            is PandoraResult.Failure -> {
+                                lastError = Exception(playlistResult.detail)
+                                if (playlistResult is PandoraResult.Failure.Network) {
+                                    pandoraApiClient.resetNetworkConnections()
+                                }
+                            }
+                        }
                         if (liveTracks.isNotEmpty()) break
                     } catch (e: Exception) {
                         lastError = e
@@ -565,10 +578,18 @@ class PianobarPlayerManager internal constructor(
             activeFetchStationId = stationId
             playlistFetchJob = scope.launch {
                 try {
-                    val moreTracks = pandoraApiClient.fetchStationPlaylist(
-                        stationId,
-                        highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
-                    )
+                    val moreTracks = when (
+                        val replenish = pandoraApiClient.fetchStationPlaylist(
+                            stationId,
+                            highQuality = _state.value.isSubscriber && _state.value.isHighQualityAudio
+                        )
+                    ) {
+                        is PandoraResult.Success -> replenish.value
+                        is PandoraResult.Failure -> {
+                            Log.w("PianobarPlayer", "Replenish error: ${replenish.detail}")
+                            emptyList()
+                        }
+                    }
                     if (moreTracks.isNotEmpty()) {
                         queue.addAll(moreTracks)
                         addLog("[i]", tr(R.string.log_replenished, moreTracks.size), LogType.INFO)
@@ -1301,7 +1322,11 @@ class PianobarPlayerManager internal constructor(
         scope.launch {
             var callbackMessage = ""
             try {
-                val liveExplanation = pandoraApiClient.explainTrack(track.id)
+                val explainResult = pandoraApiClient.explainTrack(track.id)
+                if (explainResult is PandoraResult.Failure) {
+                    Log.w("PianobarPlayer", "Explain failed: ${explainResult.detail}")
+                }
+                val liveExplanation = (explainResult as? PandoraResult.Success)?.value
                 if (!liveExplanation.isNullOrBlank()) {
                     _state.update { current ->
                         val updatedTrack = if (current.currentTrack?.id == track.id) {
@@ -1378,23 +1403,23 @@ class PianobarPlayerManager internal constructor(
             return
         }
         scope.launch {
-            val musicToken = pandoraApiClient.searchMusicToken(seed)
+            val musicToken = (pandoraApiClient.searchMusicToken(seed) as? PandoraResult.Success)?.value
             if (musicToken == null) {
                 addLog("[!]", tr(R.string.log_no_match, seed), LogType.WARNING)
                 return@launch
             }
-            val created = pandoraApiClient.createStation(musicToken)
+            val created = (pandoraApiClient.createStation(musicToken) as? PandoraResult.Success)?.value
             if (created == null) {
                 addLog("[!]", tr(R.string.log_create_failed, seed), LogType.WARNING)
                 return@launch
             }
             val desiredName = name.trim()
             val shouldRename = desiredName.isNotBlank() && desiredName != created.name
-            val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName)
+            val renamed = shouldRename && pandoraApiClient.renameStation(created.id, desiredName) is PandoraResult.Success
             if (shouldRename && !renamed) {
                 addLog("[!]", tr(R.string.log_rename_rejected, desiredName), LogType.WARNING)
             }
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations((pandoraApiClient.fetchUserStations() as? PandoraResult.Success)?.value ?: emptyList())
             val fallbackStation = created.copy(name = if (renamed) desiredName else created.name)
             _stations.value = if (refreshed.isNotEmpty()) {
                 refreshed
@@ -1419,12 +1444,12 @@ class PianobarPlayerManager internal constructor(
             return
         }
         scope.launch {
-            if (!pandoraApiClient.deleteStation(stationId)) {
+            if (pandoraApiClient.deleteStation(stationId) !is PandoraResult.Success) {
                 addLog("[!]", tr(R.string.log_delete_rejected, station.name), LogType.WARNING)
                 return@launch
             }
             stationPlaylistQueues.remove(stationId)
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations((pandoraApiClient.fetchUserStations() as? PandoraResult.Success)?.value ?: emptyList())
             val remaining = if (refreshed.isNotEmpty()) {
                 refreshed
             } else {
@@ -1470,11 +1495,11 @@ class PianobarPlayerManager internal constructor(
         val include = stationId !in currentIncluded
         val updatedIds = if (include) currentIncluded + stationId else currentIncluded - stationId
         scope.launch {
-            if (!pandoraApiClient.setQuickMix(updatedIds)) {
+            if (pandoraApiClient.setQuickMix(updatedIds) !is PandoraResult.Success) {
                 addLog("[!]", tr(R.string.log_quickmix_update_rejected), LogType.WARNING)
                 return@launch
             }
-            val refreshed = sortStations(pandoraApiClient.fetchUserStations())
+            val refreshed = sortStations((pandoraApiClient.fetchUserStations() as? PandoraResult.Success)?.value ?: emptyList())
             _stations.value = if (refreshed.isNotEmpty()) {
                 refreshed
             } else {

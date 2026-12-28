@@ -185,11 +185,11 @@ class ExplainFeatureTest {
         val auth = api.loginAndFetchStations("listener@example.com", "secret")
         assertTrue(auth is PandoraAuthResult.Success)
 
-        val tracks = api.fetchStationPlaylist("station-tok")
+        val tracks = (api.fetchStationPlaylist("station-tok") as PandoraResult.Success).value
         assertEquals(1, tracks.size)
         assertEquals("", tracks.first().musicGenomeExplanation)
 
-        val explanation = api.explainTrack(tracks.first().id)
+        val explanation = (api.explainTrack(tracks.first().id) as PandoraResult.Success).value
         assertEquals("tok-123", capturedTrackToken.get())
         assertTrue(capturedQuery.get().contains("method=track.explainTrack"))
         assertEquals(
@@ -211,7 +211,7 @@ class ExplainFeatureTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         api.loginAndFetchStations("listener@example.com", "secret")
 
-        val explanation = api.explainTrack("tok-expired-test")
+        val explanation = (api.explainTrack("tok-expired-test") as PandoraResult.Success).value
         assertEquals(
             "We're playing this track because it features acoustic piano and slow tempo.",
             explanation
@@ -219,7 +219,7 @@ class ExplainFeatureTest {
     }
 
     @Test
-    fun apiClient_explainTrack_returnsNullOnHttpFailureOrEmptyTraits() = runBlocking {
+    fun apiClient_explainTrack_distinguishesHttpFailureFromEmptyTraits() = runBlocking {
         val endpoint = startMockPandoraServer { attempt, _, _ ->
             if (attempt == 1) {
                 500 to "Server Error"
@@ -231,8 +231,12 @@ class ExplainFeatureTest {
         val api = PandoraApiClient(baseEndpoint = endpoint)
         api.loginAndFetchStations("listener@example.com", "secret")
 
-        assertNull(api.explainTrack("tok-1"))
-        assertNull(api.explainTrack("tok-2"))
+        val httpFailure = api.explainTrack("tok-1")
+        assertTrue(httpFailure is PandoraResult.Failure.Http)
+        assertEquals(500, (httpFailure as PandoraResult.Failure.Http).httpCode)
+        val emptyTraits = api.explainTrack("tok-2")
+        assertTrue(emptyTraits is PandoraResult.Success)
+        assertEquals("", (emptyTraits as PandoraResult.Success).value)
     }
 
     @Test
