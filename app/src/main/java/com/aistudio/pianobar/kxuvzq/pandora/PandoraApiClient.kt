@@ -48,6 +48,20 @@ class PandoraApiClient(
 
     private val textPlainMedia = "text/plain; charset=utf-8".toMediaType()
 
+    private data class RpcResponse(
+        val httpCode: Int,
+        val stat: String,
+        val code: Int,
+        val message: String,
+        val result: JSONObject?
+    ) {
+        val isOk: Boolean get() = httpCode in 200..299 && stat == "ok"
+    }
+
+    private companion object {
+        const val USER_AGENT = "pianobar-2024.12.21"
+    }
+
     private fun httpsUrl(raw: String): String =
         if (raw.startsWith("http://")) raw.replaceFirst("http://", "https://") else raw
 
@@ -109,6 +123,45 @@ class PandoraApiClient(
         return nowSec - timeOffsetSec
     }
 
+    private fun postText(method: String, urlParams: String, body: String): Pair<Int, String> {
+        val req = Request.Builder()
+            .url("$baseEndpoint?method=$method$urlParams")
+            .post(body.toRequestBody(textPlainMedia))
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return httpClient.newCall(req).execute().use { response ->
+            response.code to (response.body?.string() ?: "")
+        }
+    }
+
+    private fun postEncrypted(
+        method: String,
+        payload: JSONObject,
+        uToken: String,
+        pId: String,
+        uId: String
+    ): RpcResponse {
+        val body = JSONObject().apply {
+            put("userAuthToken", uToken)
+            payload.keys().forEach { key -> put(key, payload.get(key)) }
+            put("syncTime", getCurrentSyncTime())
+        }.toString()
+        val encrypted = PandoraBlowfishCrypto.encrypt(body)
+        val params = "&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
+        val (httpCode, respBody) = postText(method, params, encrypted)
+        if (respBody.isBlank()) {
+            return RpcResponse(httpCode, "fail", 0, "", null)
+        }
+        val json = JSONObject(respBody)
+        return RpcResponse(
+            httpCode = httpCode,
+            stat = json.optString("stat", "fail"),
+            code = json.optInt("code", 0),
+            message = json.optString("message", ""),
+            result = json.optJSONObject("result")
+        )
+    }
+
     suspend fun loginAndFetchStations(user: String, pass: String): PandoraAuthResult = withContext(Dispatchers.IO) {
         val trimmedPass = pass.trim()
         lastUsername = user.trim()
@@ -135,19 +188,13 @@ class PandoraApiClient(
             }.toString()
 
             val encryptedUserPayload = PandoraBlowfishCrypto.encrypt(userPayload)
-            val userUrl = "$baseEndpoint?method=auth.userLogin&auth_token=${URLEncoder.encode(pToken, "UTF-8")}&partner_id=$pId"
+            val (code, respBody) = postText(
+                "auth.userLogin",
+                "&auth_token=${URLEncoder.encode(pToken, "UTF-8")}&partner_id=$pId",
+                encryptedUserPayload
+            )
 
-            val req = Request.Builder()
-                .url(userUrl)
-                .post(encryptedUserPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val (isSuccessful, code, respBody) = httpClient.newCall(req).execute().use { response ->
-                Triple(response.isSuccessful, response.code, response.body?.string() ?: "")
-            }
-
-            if (!isSuccessful) {
+            if (code !in 200..299) {
                 return@withContext PandoraAuthResult.Error("Pandora server HTTP $code")
             }
 
@@ -197,18 +244,9 @@ class PandoraApiClient(
             put("includeUrls", true)
         }.toString()
 
-        val partnerUrl = "$baseEndpoint?method=auth.partnerLogin"
-        val req = Request.Builder()
-            .url(partnerUrl)
-            .post(partnerJson.toRequestBody(textPlainMedia))
-            .header("User-Agent", "pianobar-2024.12.21")
-            .build()
-
         val localRealTimestamp = System.currentTimeMillis() / 1000L
-        val (isSuccessful, code, respBody) = httpClient.newCall(req).execute().use { response ->
-            Triple(response.isSuccessful, response.code, response.body?.string() ?: "")
-        }
-        if (!isSuccessful) {
+        val (code, respBody) = postText("auth.partnerLogin", "", partnerJson)
+        if (code !in 200..299) {
             return "Partner handshake rejected with HTTP $code"
         }
 
@@ -238,35 +276,20 @@ class PandoraApiClient(
 
         try {
             // libpiano request.c: case PIANO_REQUEST_GET_STATIONS
-            val stationListPayload = JSONObject().apply {
-                put("userAuthToken", uAuthToken)
-                put("syncTime", getCurrentSyncTime())
-                put("returnAllStations", true)
-            }.toString()
-
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(stationListPayload)
-            val stationUrl = "$baseEndpoint?method=user.getStationList&auth_token=${URLEncoder.encode(uAuthToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-            val req = Request.Builder()
-                .url(stationUrl)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val respBody = httpClient.newCall(req).execute().use { response ->
-                response.body?.string() ?: ""
-            }
-            val json = JSONObject(respBody)
-
-            if (json.optString("stat") != "ok") {
+            val rpc = postEncrypted(
+                "user.getStationList",
+                JSONObject().apply { put("returnAllStations", true) },
+                uAuthToken, pId, uId
+            )
+            if (!rpc.isOk) {
                 Log.w(
                     "PandoraApiClient",
-                    "Failed to retrieve stations: code=${json.optInt("code", 0)} message=${json.optString("message", "")}"
+                    "Failed to retrieve stations: code=${rpc.code} message=${rpc.message}"
                 )
                 return@withContext emptyList()
             }
 
-            val resultObj = json.getJSONObject("result")
+            val resultObj = rpc.result ?: return@withContext emptyList()
             val stationsArray = resultObj.optJSONArray("stations") ?: return@withContext emptyList()
             val list = mutableListOf<Station>()
             val quickMixIds = mutableSetOf<String>()
@@ -350,35 +373,16 @@ class PandoraApiClient(
         val pId = partnerId ?: return null
         val uId = userId ?: ""
         return try {
-            val body = JSONObject().apply {
-                put("userAuthToken", uToken)
-                payload()
-                put("syncTime", getCurrentSyncTime())
-            }.toString()
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(body)
-            val url = "$baseEndpoint?method=$method&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-            val req = Request.Builder()
-                .url(url)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            httpClient.newCall(req).execute().use { response ->
-                val respBody = response.body?.string() ?: ""
-                if (!response.isSuccessful) {
-                    Log.w("PandoraApiClient", "$method failed: HTTP ${response.code}")
-                    return null
+            val rpc = postEncrypted(method, JSONObject().apply(payload), uToken, pId, uId)
+            if (!rpc.isOk) {
+                if (rpc.httpCode !in 200..299) {
+                    Log.w("PandoraApiClient", "$method failed: HTTP ${rpc.httpCode}")
+                } else {
+                    Log.w("PandoraApiClient", "$method failed: code=${rpc.code} message=${rpc.message}")
                 }
-                val json = JSONObject(respBody)
-                if (json.optString("stat") != "ok") {
-                    Log.w(
-                        "PandoraApiClient",
-                        "$method failed: code=${json.optInt("code", 0)} message=${json.optString("message", "")}"
-                    )
-                    return null
-                }
-                json.optJSONObject("result") ?: JSONObject()
+                return null
             }
+            rpc.result ?: JSONObject()
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "$method error", e)
             null
@@ -414,36 +418,21 @@ class PandoraApiClient(
         try {
             // libpiano request.c: case PIANO_REQUEST_GET_PLAYLIST
             val playlistPayload = JSONObject().apply {
-                put("userAuthToken", uToken)
                 put("stationToken", stationTokenOrId)
                 put("includeTrackLength", true)
                 put("additionalAudioUrl", "HTTP_128_MP3,HTTP_64_AACPLUS_ADTS,HTTP_32_AACPLUS_ADTS")
-                put("syncTime", getCurrentSyncTime())
-            }.toString()
-
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(playlistPayload)
-            val playlistUrl = "$baseEndpoint?method=station.getPlaylist&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-            val req = Request.Builder()
-                .url(playlistUrl)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val respBody = httpClient.newCall(req).execute().use { response ->
-                response.body?.string() ?: ""
             }
-            val json = JSONObject(respBody)
 
-            if (json.optString("stat") != "ok") {
-                val errCode = json.optInt("code", 0)
+            val rpc = postEncrypted("station.getPlaylist", playlistPayload, uToken, pId, uId)
+
+            if (!rpc.isOk) {
                 Log.w(
                     "PandoraApiClient",
-                    "Failed to retrieve playlist: code=$errCode message=${json.optString("message", "")}"
+                    "Failed to retrieve playlist: code=${rpc.code} message=${rpc.message}"
                 )
                 // Session expired / auth invalid -> re-authenticate and retry once
-                if (errCode == 1003 || errCode == 1001 || errCode == 1000) {
-                    Log.i("PandoraApiClient", "Session token expired (code $errCode). Re-authenticating...")
+                if (rpc.code == 1003 || rpc.code == 1001 || rpc.code == 1000) {
+                    Log.i("PandoraApiClient", "Session token expired (code ${rpc.code}). Re-authenticating...")
                     if (reauthenticateIfNeeded()) {
                         return@withContext fetchStationPlaylistInternal(stationTokenOrId, highQuality)
                     }
@@ -451,7 +440,7 @@ class PandoraApiClient(
                 return@withContext emptyList()
             }
 
-            parsePlaylistTracks(json, stationTokenOrId, highQuality)
+            parsePlaylistTracks(rpc.result, stationTokenOrId, highQuality)
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error fetching playlist: ${e.message}. Attempting network reset and re-auth...", e)
             resetNetworkConnections()
@@ -474,32 +463,17 @@ class PandoraApiClient(
         val uId = userId ?: ""
 
         val playlistPayload = JSONObject().apply {
-            put("userAuthToken", uToken)
             put("stationToken", stationTokenOrId)
             put("includeTrackLength", true)
             put("additionalAudioUrl", "HTTP_128_MP3,HTTP_64_AACPLUS_ADTS,HTTP_32_AACPLUS_ADTS")
-            put("syncTime", getCurrentSyncTime())
-        }.toString()
-
-        val encryptedPayload = PandoraBlowfishCrypto.encrypt(playlistPayload)
-        val playlistUrl = "$baseEndpoint?method=station.getPlaylist&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-        val req = Request.Builder()
-            .url(playlistUrl)
-            .post(encryptedPayload.toRequestBody(textPlainMedia))
-            .header("User-Agent", "pianobar-2024.12.21")
-            .build()
-
-        val respBody = httpClient.newCall(req).execute().use { response ->
-            response.body?.string() ?: ""
         }
-        val json = JSONObject(respBody)
-        if (json.optString("stat") != "ok") return emptyList()
-        return parsePlaylistTracks(json, stationTokenOrId, highQuality)
+        val rpc = postEncrypted("station.getPlaylist", playlistPayload, uToken, pId, uId)
+        if (!rpc.isOk) return emptyList()
+        return parsePlaylistTracks(rpc.result, stationTokenOrId, highQuality)
     }
 
-    private fun parsePlaylistTracks(json: JSONObject, stationTokenOrId: String, highQuality: Boolean): List<Track> {
-        val resultObj = json.optJSONObject("result") ?: return emptyList()
+    private fun parsePlaylistTracks(resultObj: JSONObject?, stationTokenOrId: String, highQuality: Boolean): List<Track> {
+        if (resultObj == null) return emptyList()
         val itemsArray = resultObj.optJSONArray("items") ?: return emptyList()
         val tracks = mutableListOf<Track>()
         val batchFetchedAtMs = System.currentTimeMillis()
@@ -603,39 +577,23 @@ class PandoraApiClient(
         val uId = userId ?: ""
 
         val payload = JSONObject().apply {
-            put("userAuthToken", uToken)
             put("trackToken", trackToken)
-            put("syncTime", getCurrentSyncTime())
-        }.toString()
-
-        val encryptedPayload = PandoraBlowfishCrypto.encrypt(payload)
-        val explainUrl = "$baseEndpoint?method=track.explainTrack&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-        val req = Request.Builder()
-            .url(explainUrl)
-            .post(encryptedPayload.toRequestBody(textPlainMedia))
-            .header("User-Agent", "pianobar-2024.12.21")
-            .build()
-
-        val (isSuccessful, httpCode, respBody) = httpClient.newCall(req).execute().use { response ->
-            Triple(response.isSuccessful, response.code, response.body?.string() ?: "")
         }
-        if (!isSuccessful || respBody.isBlank()) {
-            Log.w("PandoraApiClient", "track.explainTrack HTTP $httpCode failed")
+
+        val rpc = postEncrypted("track.explainTrack", payload, uToken, pId, uId)
+        if (rpc.httpCode !in 200..299) {
+            Log.w("PandoraApiClient", "track.explainTrack HTTP ${rpc.httpCode} failed")
             return null to 0
         }
-
-        val json = JSONObject(respBody)
-        if (json.optString("stat") != "ok") {
-            val errCode = json.optInt("code", 0)
+        if (rpc.stat != "ok") {
             Log.w(
                 "PandoraApiClient",
-                "track.explainTrack failed: code=$errCode message=${json.optString("message", "")}"
+                "track.explainTrack failed: code=${rpc.code} message=${rpc.message}"
             )
-            return null to errCode
+            return null to rpc.code
         }
 
-        val resultObj = json.optJSONObject("result") ?: return null to 0
+        val resultObj = rpc.result ?: return null to 0
         val explanationsArray = resultObj.optJSONArray("explanations") ?: return null to 0
         if (explanationsArray.length() == 0) return null to 0
 
@@ -670,27 +628,16 @@ class PandoraApiClient(
         val uId = userId ?: ""
 
         try {
-            val payload = JSONObject().apply {
-                put("userAuthToken", uToken)
-                put("stationToken", stationToken)
-                put("trackToken", trackToken)
-                put("isPositive", isPositive)
-                put("syncTime", getCurrentSyncTime())
-            }.toString()
-
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(payload)
-            val feedbackUrl = "$baseEndpoint?method=station.addFeedback&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-            val req = Request.Builder()
-                .url(feedbackUrl)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val response = httpClient.newCall(req).execute()
-            val respBody = response.body?.string() ?: ""
-            val json = JSONObject(respBody)
-            json.optString("stat") == "ok"
+            val rpc = postEncrypted(
+                "station.addFeedback",
+                JSONObject().apply {
+                    put("stationToken", stationToken)
+                    put("trackToken", trackToken)
+                    put("isPositive", isPositive)
+                },
+                uToken, pId, uId
+            )
+            rpc.isOk
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error adding feedback", e)
             false
@@ -703,25 +650,12 @@ class PandoraApiClient(
         val uId = userId ?: ""
 
         try {
-            val payload = JSONObject().apply {
-                put("userAuthToken", uToken)
-                put("trackToken", trackToken)
-                put("syncTime", getCurrentSyncTime())
-            }.toString()
-
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(payload)
-            val bookmarkUrl = "$baseEndpoint?method=bookmark.addSongBookmark&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-            val req = Request.Builder()
-                .url(bookmarkUrl)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val response = httpClient.newCall(req).execute()
-            val respBody = response.body?.string() ?: ""
-            val json = JSONObject(respBody)
-            json.optString("stat") == "ok"
+            val rpc = postEncrypted(
+                "bookmark.addSongBookmark",
+                JSONObject().apply { put("trackToken", trackToken) },
+                uToken, pId, uId
+            )
+            rpc.isOk
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error adding bookmark", e)
             false
@@ -734,25 +668,12 @@ class PandoraApiClient(
         val uId = userId ?: ""
 
         try {
-            val payload = JSONObject().apply {
-                put("userAuthToken", uToken)
-                put("trackToken", trackToken)
-                put("syncTime", getCurrentSyncTime())
-            }.toString()
-
-            val encryptedPayload = PandoraBlowfishCrypto.encrypt(payload)
-            val sleepUrl = "$baseEndpoint?method=user.sleepSong&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
-
-            val req = Request.Builder()
-                .url(sleepUrl)
-                .post(encryptedPayload.toRequestBody(textPlainMedia))
-                .header("User-Agent", "pianobar-2024.12.21")
-                .build()
-
-            val response = httpClient.newCall(req).execute()
-            val respBody = response.body?.string() ?: ""
-            val json = JSONObject(respBody)
-            json.optString("stat") == "ok"
+            val rpc = postEncrypted(
+                "user.sleepSong",
+                JSONObject().apply { put("trackToken", trackToken) },
+                uToken, pId, uId
+            )
+            rpc.isOk
         } catch (e: Exception) {
             Log.e("PandoraApiClient", "Error sleeping song", e)
             false
