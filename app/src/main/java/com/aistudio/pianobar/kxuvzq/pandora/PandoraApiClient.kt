@@ -29,6 +29,17 @@ sealed class PandoraAuthResult {
     data class Error(val message: String, val code: Int? = null) : PandoraAuthResult()
 }
 
+sealed class PandoraResult<out T> {
+    data class Success<out T>(val value: T) : PandoraResult<T>()
+
+    sealed class Failure(val detail: String) : PandoraResult<Nothing>() {
+        data class Http(val httpCode: Int) : Failure("HTTP $httpCode")
+        data class Api(val code: Int, val message: String) : Failure(message.ifBlank { "code $code" })
+        data class Network(val message: String) : Failure(message.ifBlank { "network error" })
+        data object NotAuthenticated : Failure("not authenticated")
+    }
+}
+
 /**
  * 1:1 port of Pianobar (2024.12.21) libpiano request engine:
  * - auth.partnerLogin (step 0): unencrypted, returns partnerAuthToken, partnerId, syncTime
@@ -151,7 +162,7 @@ class PandoraApiClient(
         val encrypted = PandoraBlowfishCrypto.encrypt(body)
         val params = "&auth_token=${URLEncoder.encode(uToken, "UTF-8")}&partner_id=$pId&user_id=${URLEncoder.encode(uId, "UTF-8")}"
         val (httpCode, respBody) = postText(method, params, encrypted)
-        if (respBody.isBlank()) {
+        if (httpCode !in 200..299 || respBody.isBlank()) {
             return RpcResponse(httpCode, "fail", 0, "", null)
         }
         val json = JSONObject(respBody)
@@ -163,6 +174,53 @@ class PandoraApiClient(
             result = json.optJSONObject("result")
         )
     }
+
+    private fun rpc(
+        method: String,
+        payload: JSONObject,
+        uToken: String,
+        pId: String,
+        uId: String,
+        failLabel: String = method
+    ): PandoraResult<RpcResponse> {
+        return try {
+            val rpc = postEncrypted(method, payload, uToken, pId, uId)
+            when {
+                rpc.httpCode !in 200..299 -> {
+                    Log.w("PandoraApiClient", "$failLabel: HTTP ${rpc.httpCode}")
+                    PandoraResult.Failure.Http(rpc.httpCode)
+                }
+                !rpc.isOk -> {
+                    Log.w("PandoraApiClient", "$failLabel: code=${rpc.code} message=${rpc.message}")
+                    PandoraResult.Failure.Api(rpc.code, rpc.message)
+                }
+                else -> PandoraResult.Success(rpc)
+            }
+        } catch (e: Exception) {
+            Log.e("PandoraApiClient", "$failLabel error: ${e.message}")
+            PandoraResult.Failure.Network(e.message ?: "")
+        }
+    }
+
+    private fun authenticatedRpc(
+        method: String,
+        payload: JSONObject,
+        failLabel: String = method
+    ): PandoraResult<JSONObject> {
+        val uToken = userAuthToken ?: return PandoraResult.Failure.NotAuthenticated
+        val pId = partnerId ?: return PandoraResult.Failure.NotAuthenticated
+        val uId = userId ?: ""
+        return when (val result = rpc(method, payload, uToken, pId, uId, failLabel)) {
+            is PandoraResult.Success -> PandoraResult.Success(result.value.result ?: JSONObject())
+            is PandoraResult.Failure -> result
+        }
+    }
+
+    private fun authenticatedCommand(method: String, payload: JSONObject): PandoraResult<Unit> =
+        when (val result = authenticatedRpc(method, payload)) {
+            is PandoraResult.Success -> PandoraResult.Success(Unit)
+            is PandoraResult.Failure -> result
+        }
 
     suspend fun loginAndFetchStations(user: String, pass: String): PandoraAuthResult = withContext(Dispatchers.IO) {
         val trimmedPass = pass.trim()
@@ -228,7 +286,10 @@ class PandoraApiClient(
             Log.i("PandoraApiClient", "User login succeeded. userId=$uId")
 
             // Step 2: user.getStationList
-            val stations = fetchUserStations(uAuthToken, pId, uId)
+            val stations = when (val stationsResult = fetchUserStations(uAuthToken, pId, uId)) {
+                is PandoraResult.Success -> stationsResult.value
+                is PandoraResult.Failure -> emptyList()
+            }
             PandoraAuthResult.Success(
                 userAuthToken = uAuthToken,
                 userId = uId,
@@ -277,122 +338,103 @@ class PandoraApiClient(
         uAuthToken: String = userAuthToken ?: "",
         pId: String = partnerId ?: "",
         uId: String = userId ?: ""
-    ): List<Station> = withContext(Dispatchers.IO) {
-        if (uAuthToken.isEmpty() || pId.isEmpty()) return@withContext emptyList()
+    ): PandoraResult<List<Station>> = withContext(Dispatchers.IO) {
+        if (uAuthToken.isEmpty() || pId.isEmpty()) return@withContext PandoraResult.Failure.NotAuthenticated
 
-        try {
-            // libpiano request.c: case PIANO_REQUEST_GET_STATIONS
-            val rpc = postEncrypted(
-                "user.getStationList",
-                JSONObject().apply { put("returnAllStations", true) },
-                uAuthToken, pId, uId
-            )
-            if (!rpc.isOk) {
-                Log.w(
-                    "PandoraApiClient",
-                    "Failed to retrieve stations: code=${rpc.code} message=${rpc.message}"
-                )
-                return@withContext emptyList()
-            }
+        // libpiano request.c: case PIANO_REQUEST_GET_STATIONS
+        val payload = JSONObject().apply { put("returnAllStations", true) }
+        when (val result = rpc("user.getStationList", payload, uAuthToken, pId, uId, "Failed to retrieve stations")) {
+            is PandoraResult.Success -> {
+                val stationsArray = result.value.result?.optJSONArray("stations")
+                    ?: return@withContext PandoraResult.Success(emptyList())
+                try {
+                    val list = mutableListOf<Station>()
+                    val quickMixIds = mutableSetOf<String>()
 
-            val resultObj = rpc.result ?: return@withContext emptyList()
-            val stationsArray = resultObj.optJSONArray("stations") ?: return@withContext emptyList()
-            val list = mutableListOf<Station>()
-            val quickMixIds = mutableSetOf<String>()
-
-            for (i in 0 until stationsArray.length()) {
-                val stObj = stationsArray.getJSONObject(i)
-                val parsed = parseStation(stObj, fallbackIndex = i)
-                if (parsed.isQuickMix) {
-                    val ids = stObj.optJSONArray("quickMixStationIds")
-                    if (ids != null) {
-                        for (j in 0 until ids.length()) {
-                            val id = ids.optString(j, "")
-                            if (id.isNotBlank()) quickMixIds.add(id)
+                    for (i in 0 until stationsArray.length()) {
+                        val stObj = stationsArray.getJSONObject(i)
+                        val parsed = parseStation(stObj, fallbackIndex = i)
+                        if (parsed.isQuickMix) {
+                            val ids = stObj.optJSONArray("quickMixStationIds")
+                            if (ids != null) {
+                                for (j in 0 until ids.length()) {
+                                    val id = ids.optString(j, "")
+                                    if (id.isNotBlank()) quickMixIds.add(id)
+                                }
+                            }
                         }
+                        list.add(parsed)
                     }
+                    PandoraResult.Success(list.map { station ->
+                        if (!station.isQuickMix && station.id in quickMixIds) {
+                            station.copy(isInQuickMix = true)
+                        } else {
+                            station
+                        }
+                    })
+                } catch (e: Exception) {
+                    Log.e("PandoraApiClient", "Error parsing station list", e)
+                    PandoraResult.Failure.Network(e.message ?: "")
                 }
-                list.add(parsed)
             }
-            list.map { station ->
-                if (!station.isQuickMix && station.id in quickMixIds) {
-                    station.copy(isInQuickMix = true)
-                } else {
-                    station
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error fetching station list", e)
-            emptyList()
+            is PandoraResult.Failure -> result
         }
     }
 
-    suspend fun searchMusicToken(query: String): String? = withContext(Dispatchers.IO) {
+    private fun firstMusicToken(result: JSONObject, listName: String): String? {
+        val array = result.optJSONArray(listName) ?: return null
+        for (i in 0 until array.length()) {
+            val token = array.optJSONObject(i)?.optString("musicToken", "").orEmpty()
+            if (token.isNotBlank()) return token
+        }
+        return null
+    }
+
+    suspend fun searchMusicToken(query: String): PandoraResult<String?> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
-        if (trimmed.isBlank()) return@withContext null
-        val result = executeAuthenticatedRpc("music.search") {
+        if (trimmed.isBlank()) return@withContext PandoraResult.Success(null)
+        val payload = JSONObject().apply {
             put("searchText", trimmed)
             put("includeNearMatches", true)
             put("includeGenreStations", true)
-        } ?: return@withContext null
-
-        fun firstToken(listName: String): String? {
-            val array = result.optJSONArray(listName) ?: return null
-            for (i in 0 until array.length()) {
-                val token = array.optJSONObject(i)?.optString("musicToken", "").orEmpty()
-                if (token.isNotBlank()) return token
-            }
-            return null
         }
-
-        firstToken("artists") ?: firstToken("genreStations") ?: firstToken("songs")
-    }
-
-    suspend fun createStation(musicToken: String): Station? = withContext(Dispatchers.IO) {
-        val result = executeAuthenticatedRpc("station.createStation") {
-            put("musicToken", musicToken)
-        } ?: return@withContext null
-        parseStation(result)
-    }
-
-    suspend fun renameStation(stationToken: String, newName: String): Boolean = withContext(Dispatchers.IO) {
-        executeAuthenticatedRpc("station.renameStation") {
-            put("stationToken", stationToken)
-            put("stationName", newName)
-        } != null
-    }
-
-    suspend fun deleteStation(stationToken: String): Boolean = withContext(Dispatchers.IO) {
-        executeAuthenticatedRpc("station.deleteStation") {
-            put("stationToken", stationToken)
-        } != null
-    }
-
-    suspend fun setQuickMix(stationIds: List<String>): Boolean = withContext(Dispatchers.IO) {
-        executeAuthenticatedRpc("user.setQuickMix") {
-            put("quickMixStationIds", JSONArray(stationIds))
-        } != null
-    }
-
-    private fun executeAuthenticatedRpc(method: String, payload: JSONObject.() -> Unit): JSONObject? {
-        val uToken = userAuthToken ?: return null
-        val pId = partnerId ?: return null
-        val uId = userId ?: ""
-        return try {
-            val rpc = postEncrypted(method, JSONObject().apply(payload), uToken, pId, uId)
-            if (!rpc.isOk) {
-                if (rpc.httpCode !in 200..299) {
-                    Log.w("PandoraApiClient", "$method failed: HTTP ${rpc.httpCode}")
-                } else {
-                    Log.w("PandoraApiClient", "$method failed: code=${rpc.code} message=${rpc.message}")
-                }
-                return null
+        when (val result = authenticatedRpc("music.search", payload)) {
+            is PandoraResult.Success -> {
+                val obj = result.value
+                PandoraResult.Success(
+                    firstMusicToken(obj, "artists")
+                        ?: firstMusicToken(obj, "genreStations")
+                        ?: firstMusicToken(obj, "songs")
+                )
             }
-            rpc.result ?: JSONObject()
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "$method error", e)
-            null
+            is PandoraResult.Failure -> result
         }
+    }
+
+    suspend fun createStation(musicToken: String): PandoraResult<Station> = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply { put("musicToken", musicToken) }
+        when (val result = authenticatedRpc("station.createStation", payload)) {
+            is PandoraResult.Success -> PandoraResult.Success(parseStation(result.value))
+            is PandoraResult.Failure -> result
+        }
+    }
+
+    suspend fun renameStation(stationToken: String, newName: String): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand(
+            "station.renameStation",
+            JSONObject().apply {
+                put("stationToken", stationToken)
+                put("stationName", newName)
+            }
+        )
+    }
+
+    suspend fun deleteStation(stationToken: String): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand("station.deleteStation", JSONObject().apply { put("stationToken", stationToken) })
+    }
+
+    suspend fun setQuickMix(stationIds: List<String>): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand("user.setQuickMix", JSONObject().apply { put("quickMixStationIds", JSONArray(stationIds)) })
     }
 
     private fun parseStation(stObj: JSONObject, fallbackIndex: Int = 0): Station {
@@ -415,61 +457,70 @@ class PandoraApiClient(
         )
     }
 
-    suspend fun fetchStationPlaylist(stationTokenOrId: String, highQuality: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun fetchStationPlaylist(stationTokenOrId: String, highQuality: Boolean = false): PandoraResult<List<Track>> = withContext(Dispatchers.IO) {
         if (userAuthToken == null || partnerId == null) {
             if (!reauthenticateIfNeeded()) {
-                return@withContext emptyList()
+                return@withContext PandoraResult.Failure.NotAuthenticated
             }
         }
-        val uToken = userAuthToken ?: return@withContext emptyList()
-        val pId = partnerId ?: return@withContext emptyList()
+        val uToken = userAuthToken ?: return@withContext PandoraResult.Failure.NotAuthenticated
+        val pId = partnerId ?: return@withContext PandoraResult.Failure.NotAuthenticated
         val uId = userId ?: ""
 
-        try {
-            // libpiano request.c: case PIANO_REQUEST_GET_PLAYLIST
-            val playlistPayload = JSONObject().apply {
-                put("stationToken", stationTokenOrId)
-                put("includeTrackLength", true)
-                put("additionalAudioUrl", "HTTP_128_MP3,HTTP_64_AACPLUS_ADTS,HTTP_32_AACPLUS_ADTS")
-            }
+        // libpiano request.c: case PIANO_REQUEST_GET_PLAYLIST
+        val playlistPayload = JSONObject().apply {
+            put("stationToken", stationTokenOrId)
+            put("includeTrackLength", true)
+            put("additionalAudioUrl", "HTTP_128_MP3,HTTP_64_AACPLUS_ADTS,HTTP_32_AACPLUS_ADTS")
+        }
 
-            val rpc = postEncrypted("station.getPlaylist", playlistPayload, uToken, pId, uId)
-
-            if (!rpc.isOk) {
-                Log.w(
-                    "PandoraApiClient",
-                    "Failed to retrieve playlist: code=${rpc.code} message=${rpc.message}"
-                )
+        when (
+            val result = rpc(
+                "station.getPlaylist",
+                playlistPayload,
+                uToken, pId, uId,
+                failLabel = "Failed to retrieve playlist"
+            )
+        ) {
+            is PandoraResult.Success ->
+                PandoraResult.Success(parsePlaylistTracks(result.value.result, stationTokenOrId, highQuality))
+            is PandoraResult.Failure.Api -> {
                 // Session expired / auth invalid -> re-authenticate and retry once
-                if (rpc.code == 1003 || rpc.code == 1001 || rpc.code == 1000) {
-                    Log.i("PandoraApiClient", "Session token expired (code ${rpc.code}). Re-authenticating...")
+                if (result.code == 1003 || result.code == 1001 || result.code == 1000) {
+                    Log.i("PandoraApiClient", "Session token expired (code ${result.code}). Re-authenticating...")
                     if (reauthenticateIfNeeded()) {
-                        return@withContext fetchStationPlaylistInternal(stationTokenOrId, highQuality)
+                        fetchStationPlaylistInternal(stationTokenOrId, highQuality)
+                    } else {
+                        result
                     }
+                } else {
+                    result
                 }
-                return@withContext emptyList()
             }
-
-            parsePlaylistTracks(rpc.result, stationTokenOrId, highQuality)
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error fetching playlist: ${e.message}. Attempting network reset and re-auth...", e)
-            resetNetworkConnections()
-            // If network route changed (e.g. Tailscale or VPN toggled), re-authenticate and retry once
-            try {
-                if (reauthenticateIfNeeded()) {
-                    Log.i("PandoraApiClient", "Re-authenticated after network error. Retrying playlist fetch...")
-                    return@withContext fetchStationPlaylistInternal(stationTokenOrId, highQuality)
+            is PandoraResult.Failure.Network -> {
+                Log.e("PandoraApiClient", "Error fetching playlist: ${result.message}. Attempting network reset and re-auth...")
+                resetNetworkConnections()
+                // If network route changed (e.g. Tailscale or VPN toggled), re-authenticate and retry once
+                val retried = try {
+                    if (reauthenticateIfNeeded()) {
+                        Log.i("PandoraApiClient", "Re-authenticated after network error. Retrying playlist fetch...")
+                        fetchStationPlaylistInternal(stationTokenOrId, highQuality)
+                    } else {
+                        null
+                    }
+                } catch (retryEx: Exception) {
+                    Log.e("PandoraApiClient", "Retry failed: ${retryEx.message}")
+                    null
                 }
-            } catch (retryEx: Exception) {
-                Log.e("PandoraApiClient", "Retry failed: ${retryEx.message}")
+                retried ?: result
             }
-            emptyList()
+            is PandoraResult.Failure.Http, is PandoraResult.Failure.NotAuthenticated -> result
         }
     }
 
-    private fun fetchStationPlaylistInternal(stationTokenOrId: String, highQuality: Boolean): List<Track> {
-        val uToken = userAuthToken ?: return emptyList()
-        val pId = partnerId ?: return emptyList()
+    private fun fetchStationPlaylistInternal(stationTokenOrId: String, highQuality: Boolean): PandoraResult<List<Track>> {
+        val uToken = userAuthToken ?: return PandoraResult.Failure.NotAuthenticated
+        val pId = partnerId ?: return PandoraResult.Failure.NotAuthenticated
         val uId = userId ?: ""
 
         val playlistPayload = JSONObject().apply {
@@ -477,9 +528,17 @@ class PandoraApiClient(
             put("includeTrackLength", true)
             put("additionalAudioUrl", "HTTP_128_MP3,HTTP_64_AACPLUS_ADTS,HTTP_32_AACPLUS_ADTS")
         }
-        val rpc = postEncrypted("station.getPlaylist", playlistPayload, uToken, pId, uId)
-        if (!rpc.isOk) return emptyList()
-        return parsePlaylistTracks(rpc.result, stationTokenOrId, highQuality)
+        return when (
+            val result = rpc(
+                "station.getPlaylist",
+                playlistPayload,
+                uToken, pId, uId,
+                failLabel = "Failed to retrieve playlist"
+            )
+        ) {
+            is PandoraResult.Success -> PandoraResult.Success(parsePlaylistTracks(result.value.result, stationTokenOrId, highQuality))
+            is PandoraResult.Failure -> result
+        }
     }
 
     private fun parsePlaylistTracks(resultObj: JSONObject?, stationTokenOrId: String, highQuality: Boolean): List<Track> {
@@ -548,145 +607,109 @@ class PandoraApiClient(
      * Payload: { "trackToken": trackToken, "userAuthToken": uToken, "syncTime": syncTime }
      * Returns: "We're playing this track because it features trait1, trait2 and trait3."
      */
-    suspend fun explainTrack(trackToken: String): String? = withContext(Dispatchers.IO) {
-        if (trackToken.isBlank()) return@withContext null
+    suspend fun explainTrack(trackToken: String): PandoraResult<String> = withContext(Dispatchers.IO) {
+        if (trackToken.isBlank()) return@withContext PandoraResult.Success("")
         if (userAuthToken == null || partnerId == null) {
             if (!reauthenticateIfNeeded()) {
-                return@withContext null
+                return@withContext PandoraResult.Failure.NotAuthenticated
             }
         }
 
-        try {
-            val (result, errCode) = explainTrackInternal(trackToken)
-            if (result != null) return@withContext result
-
-            if (errCode == 1003 || errCode == 1001 || errCode == 1000) {
-                Log.i("PandoraApiClient", "Session expired during explainTrack (code $errCode). Re-authenticating...")
-                if (reauthenticateIfNeeded()) {
-                    return@withContext explainTrackInternal(trackToken).first
+        when (val result = explainTrackInternal(trackToken)) {
+            is PandoraResult.Success -> result
+            is PandoraResult.Failure.Api -> {
+                if (result.code == 1003 || result.code == 1001 || result.code == 1000) {
+                    Log.i("PandoraApiClient", "Session expired during explainTrack (code ${result.code}). Re-authenticating...")
+                    if (reauthenticateIfNeeded()) explainTrackInternal(trackToken) else result
+                } else {
+                    result
                 }
             }
-            null
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error explaining track: ${e.message}. Resetting connections...", e)
-            resetNetworkConnections()
-            try {
-                if (reauthenticateIfNeeded()) {
-                    return@withContext explainTrackInternal(trackToken).first
+            is PandoraResult.Failure.Network -> {
+                Log.e("PandoraApiClient", "Error explaining track: ${result.message}. Resetting connections...")
+                resetNetworkConnections()
+                val retried = try {
+                    if (reauthenticateIfNeeded()) explainTrackInternal(trackToken) else null
+                } catch (retryEx: Exception) {
+                    Log.e("PandoraApiClient", "Retry explainTrack failed: ${retryEx.message}")
+                    null
                 }
-            } catch (retryEx: Exception) {
-                Log.e("PandoraApiClient", "Retry explainTrack failed: ${retryEx.message}")
+                retried ?: result
             }
-            null
+            is PandoraResult.Failure.Http, is PandoraResult.Failure.NotAuthenticated -> result
         }
     }
 
-    private fun explainTrackInternal(trackToken: String): Pair<String?, Int> {
-        val uToken = userAuthToken ?: return null to 0
-        val pId = partnerId ?: return null to 0
+    private fun explainTrackInternal(trackToken: String): PandoraResult<String> {
+        val uToken = userAuthToken ?: return PandoraResult.Failure.NotAuthenticated
+        val pId = partnerId ?: return PandoraResult.Failure.NotAuthenticated
         val uId = userId ?: ""
 
-        val payload = JSONObject().apply {
-            put("trackToken", trackToken)
-        }
+        val payload = JSONObject().apply { put("trackToken", trackToken) }
 
-        val rpc = postEncrypted("track.explainTrack", payload, uToken, pId, uId)
-        if (rpc.httpCode !in 200..299) {
-            Log.w("PandoraApiClient", "track.explainTrack HTTP ${rpc.httpCode} failed")
-            return null to 0
-        }
-        if (rpc.stat != "ok") {
-            Log.w(
-                "PandoraApiClient",
-                "track.explainTrack failed: code=${rpc.code} message=${rpc.message}"
+        return when (
+            val result = rpc(
+                "track.explainTrack",
+                payload,
+                uToken, pId, uId,
+                failLabel = "track.explainTrack failed"
             )
-            return null to rpc.code
-        }
+        ) {
+            is PandoraResult.Success -> {
+                val explanationsArray = result.value.result?.optJSONArray("explanations")
+                if (explanationsArray == null || explanationsArray.length() == 0) {
+                    return PandoraResult.Success("")
+                }
 
-        val resultObj = rpc.result ?: return null to 0
-        val explanationsArray = resultObj.optJSONArray("explanations") ?: return null to 0
-        if (explanationsArray.length() == 0) return null to 0
+                val traits = mutableListOf<String>()
+                for (i in 0 until explanationsArray.length()) {
+                    val expItem = explanationsArray.optJSONObject(i) ?: continue
+                    val trait = expItem.optString("focusTraitName", "").trim()
+                    if (trait.isNotBlank()) {
+                        traits.add(trait)
+                    }
+                }
+                if (traits.isEmpty()) return PandoraResult.Success("")
 
-        val traits = mutableListOf<String>()
-        for (i in 0 until explanationsArray.length()) {
-            val expItem = explanationsArray.optJSONObject(i) ?: continue
-            val trait = expItem.optString("focusTraitName", "").trim()
-            if (trait.isNotBlank()) {
-                traits.add(trait)
+                // Format identically to libpiano response.c:
+                // "We're playing this track because it features trait1, trait2 and trait3."
+                val sb = StringBuilder(AppStrings.get(R.string.explain_prefix))
+                for (i in traits.indices) {
+                    sb.append(traits[i])
+                    when {
+                        i < traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_separator))
+                        i == traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_last_separator))
+                        else -> sb.append(".")
+                    }
+                }
+                PandoraResult.Success(sb.toString())
             }
+            is PandoraResult.Failure -> result
         }
+    }
 
-        if (traits.isEmpty()) return null to 0
-
-        // Format identically to libpiano response.c:
-        // "We're playing this track because it features trait1, trait2 and trait3."
-        val sb = StringBuilder(AppStrings.get(R.string.explain_prefix))
-        for (i in traits.indices) {
-            sb.append(traits[i])
-            when {
-                i < traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_separator))
-                i == traits.size - 2 -> sb.append(AppStrings.get(R.string.explain_last_separator))
-                else -> sb.append(".")
+    suspend fun addFeedback(stationToken: String, trackToken: String, isPositive: Boolean): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand(
+            "station.addFeedback",
+            JSONObject().apply {
+                put("stationToken", stationToken)
+                put("trackToken", trackToken)
+                put("isPositive", isPositive)
             }
-        }
-        return sb.toString() to 0
+        )
     }
 
-    suspend fun addFeedback(stationToken: String, trackToken: String, isPositive: Boolean): Boolean = withContext(Dispatchers.IO) {
-        val uToken = userAuthToken ?: return@withContext false
-        val pId = partnerId ?: return@withContext false
-        val uId = userId ?: ""
-
-        try {
-            val rpc = postEncrypted(
-                "station.addFeedback",
-                JSONObject().apply {
-                    put("stationToken", stationToken)
-                    put("trackToken", trackToken)
-                    put("isPositive", isPositive)
-                },
-                uToken, pId, uId
-            )
-            rpc.isOk
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error adding feedback", e)
-            false
-        }
+    suspend fun addSongBookmark(trackToken: String): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand(
+            "bookmark.addSongBookmark",
+            JSONObject().apply { put("trackToken", trackToken) }
+        )
     }
 
-    suspend fun addSongBookmark(trackToken: String): Boolean = withContext(Dispatchers.IO) {
-        val uToken = userAuthToken ?: return@withContext false
-        val pId = partnerId ?: return@withContext false
-        val uId = userId ?: ""
-
-        try {
-            val rpc = postEncrypted(
-                "bookmark.addSongBookmark",
-                JSONObject().apply { put("trackToken", trackToken) },
-                uToken, pId, uId
-            )
-            rpc.isOk
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error adding bookmark", e)
-            false
-        }
-    }
-
-    suspend fun sleepSong(trackToken: String): Boolean = withContext(Dispatchers.IO) {
-        val uToken = userAuthToken ?: return@withContext false
-        val pId = partnerId ?: return@withContext false
-        val uId = userId ?: ""
-
-        try {
-            val rpc = postEncrypted(
-                "user.sleepSong",
-                JSONObject().apply { put("trackToken", trackToken) },
-                uToken, pId, uId
-            )
-            rpc.isOk
-        } catch (e: Exception) {
-            Log.e("PandoraApiClient", "Error sleeping song", e)
-            false
-        }
+    suspend fun sleepSong(trackToken: String): PandoraResult<Unit> = withContext(Dispatchers.IO) {
+        authenticatedCommand(
+            "user.sleepSong",
+            JSONObject().apply { put("trackToken", trackToken) }
+        )
     }
 }
