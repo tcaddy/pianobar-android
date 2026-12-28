@@ -106,6 +106,8 @@ fun PianobarScreen(
     val coroutineScope = rememberCoroutineScope()
     val state by playerManager.state.collectAsState()
     val stations by playerManager.stations.collectAsState()
+    val logs by playerManager.logs.collectAsState()
+    val positionMs by playerManager.positionMs.collectAsState()
     val isTv = LocalIsTv.current
     val playPauseFocusRequester = remember { FocusRequester() }
 
@@ -144,7 +146,7 @@ fun PianobarScreen(
                 handleRemoteKeyEvent(
                     keyEvent = keyEvent,
                     isPlaying = state.isPlaying,
-                    currentPositionMs = state.currentPositionMs,
+                    currentPositionMs = positionMs,
                     durationMs = state.durationMs,
                     onTogglePlayPause = {
                         ensureServiceStarted()
@@ -340,6 +342,8 @@ fun PianobarScreen(
                     if (isCli) {
                         CliTerminalView(
                             state = state,
+                            logs = logs,
+                            currentPositionMs = positionMs,
                             onExecuteCommand = { cmd ->
                                 ensureServiceStarted()
                                 playerManager.executeTerminalCommand(cmd)
@@ -431,6 +435,7 @@ fun PianobarScreen(
                             // Hero Now Playing Card
                             NowPlayingCard(
                                 state = state,
+                                currentPositionMs = positionMs,
                                 onTogglePlayPause = {
                                     ensureServiceStarted()
                                     playerManager.togglePlayPause()

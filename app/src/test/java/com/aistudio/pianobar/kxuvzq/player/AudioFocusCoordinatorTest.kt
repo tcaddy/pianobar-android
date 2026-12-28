@@ -315,7 +315,7 @@ class AudioFocusCoordinatorTest {
         assertFalse("Playback must remain paused during active call", manager.state.value.isPlaying)
         assertTrue(
             "Expected warning log explaining blocked playback",
-            manager.state.value.logs.any { it.prefix == "[!]" && it.message.contains("Blocked") }
+            manager.logs.value.any { it.prefix == "[!]" && it.message.contains("Blocked") }
         )
 
         // Simulate playing track then Bluetooth headset disconnecting (BECOMING_NOISY)
@@ -325,7 +325,7 @@ class AudioFocusCoordinatorTest {
 
         assertFalse(manager.state.value.isPlaying)
         assertTrue(
-            manager.state.value.logs.any { it.prefix == "[!]" && it.message.contains("Bluetooth/headset") }
+            manager.logs.value.any { it.prefix == "[!]" && it.message.contains("Bluetooth/headset") }
         )
         // Also ensure interruption callback wires cleanly
         manager.setStateForTesting { it.copy(isPlaying = true) }
@@ -425,7 +425,7 @@ class AudioFocusCoordinatorTest {
         assertEquals("t2", manager.state.value.currentTrack?.id)
         assertFalse(
             "Next track should not be blocked when focus is already held",
-            manager.state.value.logs.any { it.prefix == "[!]" && it.message.contains("Blocked") }
+            manager.logs.value.any { it.prefix == "[!]" && it.message.contains("Blocked") }
         )
         manager.stopPlayback()
     }

@@ -34,9 +34,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class PianobarPlayerManager internal constructor(
     private val pandoraApiClient: PandoraApiClient =
@@ -69,6 +66,12 @@ class PianobarPlayerManager internal constructor(
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private val _logs = MutableStateFlow<List<PianobarLog>>(emptyList())
+    val logs: StateFlow<List<PianobarLog>> = _logs.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     // Live FIFO track queue per station token/id (matching pianobar's linked-list playlist)
     private val stationPlaylistQueues = mutableMapOf<String, ArrayDeque<Track>>()
@@ -131,7 +134,7 @@ class PianobarPlayerManager internal constructor(
         val label = deviceName?.takeIf { it.isNotBlank() } ?: tr(R.string.cast_default_device)
         val track = snapshot.currentTrack
         val wasActive = snapshot.isPlaying || snapshot.isBuffering || playbackEngine?.isPlaying == true
-        val position = playbackEngine?.currentPositionMs ?: snapshot.currentPositionMs
+        val position = playbackEngine?.currentPositionMs ?: _positionMs.value
         val shouldPlay = wasActive && !pausedByUserOrInterruption
 
         pausedByUserOrInterruption = !shouldPlay
@@ -150,9 +153,11 @@ class PianobarPlayerManager internal constructor(
                 castDeviceName = label,
                 isPlaying = track != null && shouldPlay,
                 isBuffering = false,
-                currentPositionMs = if (track != null) position.coerceAtLeast(0L) else it.currentPositionMs,
                 durationMs = track?.durationMs ?: it.durationMs
             )
+        }
+        if (track != null) {
+            _positionMs.value = position.coerceAtLeast(0L)
         }
         addLog("[c]", tr(R.string.log_cast_connected, label), LogType.INFO)
         notifyState()
@@ -166,7 +171,7 @@ class PianobarPlayerManager internal constructor(
         if (!snapshot.isCasting) return
         val track = snapshot.currentTrack
         val wasActive = snapshot.isPlaying || snapshot.isBuffering
-        val position = snapshot.currentPositionMs
+        val position = _positionMs.value
 
         _state.update { it.copy(isCasting = false, castDeviceName = null, isPlaying = false, isBuffering = false) }
         stopPlayback()
@@ -190,12 +195,12 @@ class PianobarPlayerManager internal constructor(
         if (!PianobarPlaybackService.isRunning) {
             appContext?.let { PianobarPlaybackService.start(it) }
         }
+        _positionMs.value = 0L
         _state.update {
             it.copy(
                 currentTrack = track,
                 isBuffering = false,
                 isPlaying = true,
-                currentPositionMs = 0L,
                 durationMs = track.durationMs,
                 isExplaining = false,
                 explainError = null
@@ -352,25 +357,16 @@ class PianobarPlayerManager internal constructor(
         }
     }
 
-    private fun getFormattedTime(): String {
-        val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        return sdf.format(Date())
-    }
-
     private fun tr(id: Int, vararg args: Any): String = AppStrings.get(id, *args)
 
     fun addLog(prefix: String, message: String, type: LogType) {
         val log = PianobarLog(
-            timeFormatted = getFormattedTime(),
+            timestampMs = clockMs(),
             prefix = prefix,
             message = message,
             type = type
         )
-        _state.update { current ->
-            val updatedLogs = (current.logs + log).takeLast(100)
-            current.copy(logs = updatedLogs)
-        }
-        notifyState()
+        _logs.update { (it + log).takeLast(100) }
     }
 
     private fun notifyState() {
@@ -431,12 +427,12 @@ class PianobarPlayerManager internal constructor(
 
         if (queue.isNotEmpty()) {
             val firstTrack = queue.removeFirst()
+            _positionMs.value = 0L
             _state.update {
                 it.copy(
                     currentStation = station,
                     currentTrack = firstTrack,
                     isBuffering = false,
-                    currentPositionMs = 0L,
                     durationMs = firstTrack.durationMs,
                     isExplaining = false,
                     explainError = null
@@ -517,12 +513,12 @@ class PianobarPlayerManager internal constructor(
                     networkInvalidatedPlaylist = false
                     val shouldPlayNow = (autoPlay || pendingAutoPlayForStationId == station.id) && !pausedByUserOrInterruption
                     val nextTrack = queue.removeFirst()
+                    _positionMs.value = 0L
                     _state.update {
                         it.copy(
                             currentStation = station,
                             currentTrack = nextTrack,
                             isBuffering = false,
-                            currentPositionMs = 0L,
                             durationMs = nextTrack.durationMs
                         )
                     }
@@ -582,11 +578,11 @@ class PianobarPlayerManager internal constructor(
                         val station = _state.value.currentStation
                         if (queue.isNotEmpty()) {
                             val nextTrack = queue.removeFirst()
+                            _positionMs.value = 0L
                             _state.update {
                                 it.copy(
                                     currentTrack = nextTrack,
                                     isBuffering = false,
-                                    currentPositionMs = 0L,
                                     durationMs = nextTrack.durationMs
                                 )
                             }
@@ -638,12 +634,12 @@ class PianobarPlayerManager internal constructor(
             pausedByUserOrInterruption = true
             startWhenPreparedForAttempt = false
             releaseTransitionWakeLock()
+            _positionMs.value = startPositionMs
             _state.update {
                 it.copy(
                     currentTrack = track,
                     isBuffering = false,
                     isPlaying = false,
-                    currentPositionMs = startPositionMs,
                     durationMs = track.durationMs,
                     isExplaining = false,
                     explainError = null
@@ -661,12 +657,12 @@ class PianobarPlayerManager internal constructor(
         if (!PianobarPlaybackService.isRunning) {
             appContext?.let { PianobarPlaybackService.start(it) }
         }
+        _positionMs.value = startPositionMs
         _state.update {
             it.copy(
                 currentTrack = track,
                 isBuffering = true,
                 isPlaying = false,
-                currentPositionMs = startPositionMs,
                 durationMs = track.durationMs,
                 isExplaining = false,
                 explainError = null
@@ -1353,15 +1349,13 @@ class PianobarPlayerManager internal constructor(
     fun seekTo(positionMs: Long) {
         if (_state.value.isCasting) {
             castTransport?.seekTo(positionMs)
-            _state.update { s -> s.copy(currentPositionMs = positionMs) }
-            notifyState()
+            _positionMs.value = positionMs
             return
         }
         try {
             playbackEngine?.let {
                 it.seekTo(positionMs)
-                _state.update { s -> s.copy(currentPositionMs = positionMs) }
-                notifyState()
+                _positionMs.value = positionMs
             }
         } catch (e: Exception) {
             Log.w("PianobarPlayer", "Seek error: ${e.message}")
@@ -1811,9 +1805,7 @@ class PianobarPlayerManager internal constructor(
             if (_state.value.isCasting) {
                 while (isActive && attemptId == currentPlaybackAttemptId && _state.value.isCasting) {
                     castTransport?.let { transport ->
-                        val pos = transport.currentPositionMs.coerceAtLeast(0L)
-                        _state.update { it.copy(currentPositionMs = pos) }
-                        notifyState()
+                        _positionMs.value = transport.currentPositionMs.coerceAtLeast(0L)
                     }
                     delay(pollIntervalMs)
                 }
@@ -1833,8 +1825,7 @@ class PianobarPlayerManager internal constructor(
                         if (enginePlaying) {
                             inactivePlayerElapsedMs = 0L
                             val currentPos = player.currentPositionMs
-                            _state.update { it.copy(currentPositionMs = currentPos) }
-                            notifyState()
+                            _positionMs.value = currentPos
 
                             if (currentPos > 1500L && (
                                     consecutivePlaybackFailures > 0 ||
@@ -1971,6 +1962,10 @@ class PianobarPlayerManager internal constructor(
 
     internal fun setStateForTesting(transform: (PlayerState) -> PlayerState) {
         _state.update(transform)
+    }
+
+    internal fun setPositionForTesting(positionMs: Long) {
+        _positionMs.value = positionMs
     }
 
     internal fun setStationsForTesting(stations: List<Station>) {

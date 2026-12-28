@@ -226,7 +226,7 @@ class ChromecastPlaybackTest {
         assertTrue("State must stay playing while casting", manager.state.value.isPlaying)
         assertTrue(
             "Connection must be logged",
-            manager.state.value.logs.any { it.message.contains("Living Room TV") }
+            manager.logs.value.any { it.message.contains("Living Room TV") }
         )
         manager.stopPlayback()
     }

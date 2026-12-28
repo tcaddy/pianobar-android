@@ -45,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -126,18 +127,19 @@ class PianobarPlaybackService : MediaBrowserService() {
         // Sync with player state
         serviceScope.launch {
             var lastKey: NotificationKey? = null
-            playerManager.state.collect { state ->
-                syncBecomingNoisyRegistration(state.isPlaying || state.isBuffering)
-                val key = state.notificationKey()
-                if (key != lastKey) {
-                    lastKey = key
-                    syncArtworkAndMetadata(state)
-                    updateNotification(state)
-                } else {
-                    maybeRetryArtworkFetch(state)
+            combine(playerManager.state, playerManager.positionMs) { state, positionMs -> state to positionMs }
+                .collect { (state, positionMs) ->
+                    syncBecomingNoisyRegistration(state.isPlaying || state.isBuffering)
+                    val key = state.notificationKey()
+                    if (key != lastKey) {
+                        lastKey = key
+                        syncArtworkAndMetadata(state)
+                        updateNotification(state)
+                    } else {
+                        maybeRetryArtworkFetch(state)
+                    }
+                    updateMediaSessionPlaybackState(state, positionMs)
                 }
-                updateMediaSessionPlaybackState(state)
-            }
         }
         // Refresh the car list when stations load or the login state changes.
         serviceScope.launch {
@@ -516,7 +518,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         mediaSession?.setMetadata(builtMetadata)
     }
 
-    private fun updateMediaSessionPlaybackState(state: PlayerState) {
+    private fun updateMediaSessionPlaybackState(state: PlayerState, positionMs: Long) {
         val playbackStateVal = when {
             state.isPlaying -> PlaybackState.STATE_PLAYING
             state.isBuffering -> PlaybackState.STATE_BUFFERING
@@ -533,7 +535,7 @@ class PianobarPlaybackService : MediaBrowserService() {
                         PlaybackState.ACTION_SEEK_TO or
                         PlaybackState.ACTION_STOP
             )
-            .setState(playbackStateVal, state.currentPositionMs, playbackSpeed)
+            .setState(playbackStateVal, positionMs, playbackSpeed)
             .build()
         lastPlaybackStateForTesting = pbState
         mediaSession?.setPlaybackState(pbState)

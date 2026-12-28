@@ -157,31 +157,33 @@ class ComponentsCoverageTest {
 
     @Test
     fun cliTerminalView_rendersStatesLogsAndExecutesCommands() {
+        val logs = LogType.values().mapIndexed { index, type ->
+            PianobarLog(
+                timestampMs = 1_700_000_000_000L + index * 1000L,
+                prefix = "[x]",
+                message = "message $type",
+                type = type
+            )
+        }
         val state = mutableStateOf(
             PlayerState(
                 currentStation = sampleStation(),
                 currentTrack = sampleTrack(),
                 lovedTrackIds = setOf("t-1"),
                 isPlaying = true,
-                currentPositionMs = 65_000L,
                 durationMs = 185_000L,
-                isCliMode = true,
-                logs = LogType.values().mapIndexed { index, type ->
-                    PianobarLog(
-                        timeFormatted = "12:00:0$index",
-                        prefix = "[x]",
-                        message = "message $type",
-                        type = type
-                    )
-                }
+                isCliMode = true
             )
         )
+        val positionMs = mutableStateOf(65_000L)
         val commands = mutableListOf<String>()
 
         composeTestRule.setContent {
             MyApplicationTheme {
                 CliTerminalView(
                     state = state.value,
+                    logs = logs,
+                    currentPositionMs = positionMs.value,
                     onExecuteCommand = { commands.add(it) }
                 )
             }
@@ -203,6 +205,7 @@ class ComponentsCoverageTest {
         assertEquals(listOf("p", "next"), commands)
 
         composeTestRule.runOnUiThread {
+            positionMs.value = 0L
             state.value = PlayerState(isBuffering = true, isCliMode = true)
         }
         composeTestRule.waitForIdle()

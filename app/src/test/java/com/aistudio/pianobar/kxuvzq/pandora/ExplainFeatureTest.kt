@@ -279,7 +279,7 @@ class ExplainFeatureTest {
         assertEquals(expected, manager.state.value.history.firstOrNull()?.musicGenomeExplanation)
         assertEquals(false, manager.state.value.isExplaining)
         assertNull(manager.state.value.explainError)
-        assertTrue(manager.state.value.logs.any { it.prefix == "[e]" && it.message == expected })
+        assertTrue(manager.logs.value.any { it.prefix == "[e]" && it.message == expected })
     }
 
     @Test
@@ -318,7 +318,7 @@ class ExplainFeatureTest {
         assertEquals(false, manager.state.value.isExplaining)
         assertNotNull(manager.state.value.explainError)
         assertEquals("", manager.state.value.currentTrack?.musicGenomeExplanation)
-        assertTrue(manager.state.value.logs.any { it.type == LogType.WARNING && it.message.contains("Unable to retrieve") })
+        assertTrue(manager.logs.value.any { it.type == LogType.WARNING && it.message.contains("Unable to retrieve") })
     }
 
     @Test

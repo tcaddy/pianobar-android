@@ -32,7 +32,7 @@ Status values: `open` (not started), `in progress`, `done`, `wontfix`.
 | ARCH-3 | Architecture | Artwork fetch, retry, and theming are written twice | Medium | open |
 | ARCH-4 | Architecture | `PandoraApiClient` repeats HTTP boilerplate, leaks 3 responses, flattens errors | Medium | in progress |
 | ARCH-5 | Architecture | Every progress tick rebuilds the notification and MediaMetadata | Medium | done |
-| ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | open |
+| ARCH-6 | Architecture | `PlayerState` has 24 fields and carries logs and progress together | Medium | done |
 | ARCH-7 | Architecture | No ViewModel layer, though README says MVVM and dependencies are present | Medium | done |
 | ARCH-8 | Architecture | Over 30 test-only hooks live in production classes | Medium | open |
 | ARCH-9 | Architecture | Fully qualified class names inline instead of imports | Low | done |
@@ -469,7 +469,7 @@ still rebuilds the notification.
 ### ARCH-6: `PlayerState` has 24 fields and carries logs and progress together
 
 **Priority:** Medium
-**Status:** open
+**Status:** done
 **Evidence:** `PlayerState` (24 fields) mixes playback, account, theme, sleep timer,
 history, logs, explanation, and casting in one data class. `PianobarLog` lives
 in the same state, with a global `AtomicLong` ID and a timestamp string
@@ -484,6 +484,20 @@ times at render time and use the injected clock.
 
 **Verification:** Existing tests compile after a small adapter; notification
 collector no longer fires on log lines.
+
+**Result:** Logs and playback position are now separate flows
+(`PianobarPlayerManager.logs` and `PianobarPlayerManager.positionMs`) and are
+not in `PlayerState`. Log lines no longer copy `PlayerState` or call
+`notifyState()`. Progress ticks update `positionMs` only; the playback service
+combines state and position for the MediaSession playback state. `PianobarLog`
+now stores `timestampMs` from the injected clock, and `CliTerminalView` formats
+the time when it renders the line. `CliTerminalView` and `NowPlayingCard` take
+the position (and logs) as parameters. Test assertions read
+`manager.logs.value`, and `progressTicks_doNotRebuildNotificationOrMetadata`
+also checks that a log line does not rebuild the notification or metadata.
+
+**Verification:** `:app:assembleDebug`, `:app:testDebugUnitTest` (all tests),
+and `:app:lintRelease` pass.
 
 ---
 

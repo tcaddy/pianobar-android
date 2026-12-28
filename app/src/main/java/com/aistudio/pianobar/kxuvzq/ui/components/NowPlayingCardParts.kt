@@ -344,6 +344,7 @@ internal fun NowPlayingMetadata(
 @Composable
 internal fun NowPlayingProgressSection(
     state: PlayerState,
+    currentPositionMs: Long,
     onSeek: (Long) -> Unit
 ) {
     var isDraggingSlider by remember { mutableStateOf(false) }
@@ -352,10 +353,10 @@ internal fun NowPlayingProgressSection(
     val sliderProgress = if (isDraggingSlider) {
         dragSliderPosition
     } else {
-        (state.currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+        (currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
-    val currentSeconds = state.currentPositionMs / 1000
+    val currentSeconds = currentPositionMs / 1000
     val totalSeconds = (state.durationMs / 1000).coerceAtLeast(1)
     val currentFormatted = String.format(Locale.US, "%02d:%02d", currentSeconds / 60, currentSeconds % 60)
     val totalFormatted = String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
@@ -382,7 +383,7 @@ internal fun NowPlayingProgressSection(
             .onPreviewKeyEvent { keyEvent ->
                 handleSliderDpadKeyEvent(
                     keyEvent = keyEvent,
-                    currentPositionMs = state.currentPositionMs,
+                    currentPositionMs = currentPositionMs,
                     durationMs = state.durationMs,
                     onSeek = onSeek
                 )

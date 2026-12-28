@@ -29,6 +29,7 @@ import com.aistudio.pianobar.kxuvzq.ui.theme.isAiSlopTheme
 @Composable
 fun NowPlayingCard(
     state: PlayerState,
+    currentPositionMs: Long = 0L,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onLoveTrack: () -> Unit,
@@ -103,6 +104,7 @@ fun NowPlayingCard(
 
                         NowPlayingProgressSection(
                             state = state,
+                            currentPositionMs = currentPositionMs,
                             onSeek = onSeek
                         )
 
@@ -180,6 +182,7 @@ fun NowPlayingCard(
 
                     NowPlayingProgressSection(
                         state = state,
+                        currentPositionMs = currentPositionMs,
                         onSeek = onSeek
                     )
 

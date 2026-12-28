@@ -86,7 +86,7 @@ private val logIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
 
 data class PianobarLog(
     val id: Long = logIdCounter.getAndIncrement(),
-    val timeFormatted: String,
+    val timestampMs: Long,
     val prefix: String,
     val message: String,
     val type: LogType
@@ -97,7 +97,6 @@ data class PlayerState(
     val currentTrack: Track? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val currentPositionMs: Long = 0L,
     val durationMs: Long = 180000L,
     val volume: Float = 1.0f,
     val lovedTrackIds: Set<String> = emptySet(),
@@ -105,7 +104,6 @@ data class PlayerState(
     val bookmarkedTrackIds: Set<String> = emptySet(),
     val history: List<Track> = emptyList(),
     val isCliMode: Boolean = false,
-    val logs: List<PianobarLog> = emptyList(),
     val userEmail: String = "",
     val isUserLoggedIn: Boolean = false,
     val isSubscriber: Boolean = false,

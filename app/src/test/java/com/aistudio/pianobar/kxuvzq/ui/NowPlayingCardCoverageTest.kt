@@ -67,7 +67,6 @@ class NowPlayingCardCoverageTest {
             currentStation = station,
             currentTrack = track,
             isPlaying = true,
-            currentPositionMs = 30_000L,
             durationMs = 180_000L,
             lovedTrackIds = setOf(track.id),
             bannedTrackIds = setOf(track.id),
@@ -79,6 +78,7 @@ class NowPlayingCardCoverageTest {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     NowPlayingCard(
                         state = state,
+                        currentPositionMs = 30_000L,
                         onTogglePlayPause = { toggles++ },
                         onSkipNext = { skips++ },
                         onLoveTrack = { loves++ },
