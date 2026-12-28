@@ -1,5 +1,17 @@
 package com.aistudio.pianobar.kxuvzq.model
 
+const val DEFAULT_AUDIO_BITRATE = "AAC 192 kbps"
+
+fun formatAudioBitrate(encoding: String, bitrate: String): String {
+    val codec = when (encoding.lowercase()) {
+        "aacplus" -> "AAC+"
+        "aac" -> "AAC"
+        "mp3" -> "MP3"
+        else -> encoding
+    }
+    return "$codec $bitrate kbps"
+}
+
 data class Track(
     val id: String,
     val title: String,
@@ -13,7 +25,7 @@ data class Track(
     val isBanned: Boolean = false,
     val isBookmarked: Boolean = false,
     val musicGenomeExplanation: String = "",
-    val audioBitrate: String = "AAC 192 kbps",
+    val audioBitrate: String = DEFAULT_AUDIO_BITRATE,
     val year: String = "2024",
     val fetchedAtMs: Long = System.currentTimeMillis()
 )

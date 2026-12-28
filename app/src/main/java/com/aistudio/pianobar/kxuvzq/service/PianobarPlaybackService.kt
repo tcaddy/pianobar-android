@@ -29,6 +29,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.aistudio.pianobar.kxuvzq.MainActivity
 import com.aistudio.pianobar.kxuvzq.R
+import com.aistudio.pianobar.kxuvzq.model.DEFAULT_AUDIO_BITRATE
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.model.Station
 import com.aistudio.pianobar.kxuvzq.model.Track
@@ -470,7 +471,7 @@ class PianobarPlaybackService : MediaBrowserService() {
         val title = track?.title ?: "Pianobar"
         val artist = track?.artist ?: "Pandora Radio Client"
         val album = track?.album ?: stationName
-        val bitrate = track?.audioBitrate ?: "AAC 192k"
+        val bitrate = track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE
 
         val metadataBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -633,7 +634,7 @@ class PianobarPlaybackService : MediaBrowserService() {
 
         builder.setContentTitle(title)
             .setContentText("$artist • $stationName")
-            .setSubText("$subtextPrefix • ${track?.audioBitrate ?: "AAC 192k"}")
+            .setSubText("$subtextPrefix • ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}")
             .setSmallIcon(R.drawable.ic_notif_music)
             .setColor(palette.accent.toArgb())
             .setLargeIcon(largeArt)

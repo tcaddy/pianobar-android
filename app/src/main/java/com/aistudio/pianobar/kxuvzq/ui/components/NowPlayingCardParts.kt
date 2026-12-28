@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.aistudio.pianobar.kxuvzq.R
+import com.aistudio.pianobar.kxuvzq.model.DEFAULT_AUDIO_BITRATE
 import com.aistudio.pianobar.kxuvzq.model.PlayerState
 import com.aistudio.pianobar.kxuvzq.ui.handleSliderDpadKeyEvent
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopGradients
@@ -230,7 +231,7 @@ internal fun NowPlayingArtwork(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
-                text = if (isSlop) "⚡ ${track?.audioBitrate ?: "AAC 192k"}" else (track?.audioBitrate ?: "AAC 192k"),
+                text = if (isSlop) "⚡ ${track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE}" else (track?.audioBitrate ?: DEFAULT_AUDIO_BITRATE),
                 color = if (isSlop) PianoPurple else TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
