@@ -43,6 +43,7 @@ Get the latest APK from the [Releases page](https://github.com/tcaddy/pianobar-a
 - **Android Auto**:
   - Browse and pick Pandora stations from the car display.
   - Voice search picks a station by name or genre.
+  - Because the app is not published on Google Play, you must enable **Unknown sources** in Android Auto Developer Settings to see it. See the [Android Developers guide](https://developer.android.com/training/cars/testing?hl=en#allow-unknown-sources).
 - **Android Keystore Credential Storage**:
   - Encryption with Android Keystore (AES-256-GCM; StrongBox when available, TEE fallback) to store credentials on device.
 
