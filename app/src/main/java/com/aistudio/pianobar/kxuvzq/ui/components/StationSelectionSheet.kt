@@ -157,16 +157,11 @@ fun StationSelectionSheet(
                         Text(stringResource(if (showImportDialog) R.string.action_close else R.string.action_import))
                     }
 
-                    Button(
+                    IconButton(
                         onClick = {
                             showCreateForm = !showCreateForm
                             if (showCreateForm) showImportDialog = false
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (showCreateForm) PianoSurfaceElevated else PianoCyan,
-                            contentColor = if (showCreateForm) TextPrimary else PianoOnAccent
-                        ),
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
                             .testTag("add_station_button")
@@ -174,10 +169,8 @@ fun StationSelectionSheet(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = stringResource(R.string.cd_create_station),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(24.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(if (showCreateForm) R.string.action_cancel else R.string.action_create))
                     }
                 }
             }

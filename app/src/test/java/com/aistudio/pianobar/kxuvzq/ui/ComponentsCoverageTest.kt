@@ -491,7 +491,7 @@ class ComponentsCoverageTest {
         composeTestRule.onNodeWithText("Notifications are on").assertDoesNotExist()
     }
 
-    @Test
+        @Test
     fun settingsSheet_showsNotificationsOnWhenPermissionIsGranted() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication())
             .grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -511,4 +511,29 @@ class ComponentsCoverageTest {
         composeTestRule.onNodeWithText("Notifications are on").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Allow Notifications").assertDoesNotExist()
     }
+
+    @Test
+    fun add_station_button_showsAddIcon() {
+        val stations = listOf(sampleStation())
+        var created = mutableListOf<Pair<String, String>>()
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                StationSelectionSheet(
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    stations = stations,
+                    currentStationId = null,
+                    isPlaying = false,
+                    onDismiss = {},
+                    onSelectStation = {},
+                    onCreateStation = { _, _ -> },
+                    onDeleteStation = {},
+                    onToggleQuickMix = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("add_station_button").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Create Station").assertIsDisplayed()
+    }
+
 }
