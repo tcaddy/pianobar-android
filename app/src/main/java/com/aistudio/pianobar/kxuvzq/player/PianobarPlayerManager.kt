@@ -1040,7 +1040,7 @@ class PianobarPlayerManager internal constructor(
                 Log.w("PianobarPlayer", "Toggle play error: ${e.message}")
                 _state.value.currentTrack?.let { playTrack(it) }
             }
-        } else if (_state.value.isBuffering) {
+        } else if (_state.value.isPlaying || _state.value.isBuffering) {
             pause()
         } else {
             play()

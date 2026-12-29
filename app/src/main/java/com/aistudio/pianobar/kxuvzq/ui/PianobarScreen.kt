@@ -127,10 +127,15 @@ fun PianobarScreen(
     val anyOverlayOpen = showStationSheet || showHistorySheet || showSettingsSheet || showExplainDialog
     LaunchedEffect(isTv, state.isUserLoggedIn, state.isCliMode, anyOverlayOpen) {
         if (isTv && state.isUserLoggedIn && !state.isCliMode && !anyOverlayOpen) {
-            try {
-                playPauseFocusRequester.requestFocus()
-            } catch (_: IllegalStateException) {
-                // Node not yet attached; skip initial focus cleanly.
+            repeat(3) { attempt ->
+                try {
+                    playPauseFocusRequester.requestFocus()
+                    return@repeat
+                } catch (_: IllegalStateException) {
+                    if (attempt < 2) {
+                        kotlinx.coroutines.delay(16)
+                    }
+                }
             }
         }
     }
