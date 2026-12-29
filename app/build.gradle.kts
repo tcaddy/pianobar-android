@@ -7,7 +7,7 @@ plugins {
 
 android {
   namespace = "com.aistudio.pianobar.kxuvzq"
-  compileSdk { version = release(37) }
+  compileSdkVersion("android-37.1")
 
   defaultConfig {
     applicationId = "com.aistudio.pianobar.kxuvzq"
