@@ -286,7 +286,10 @@ fun PianobarScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = stringResource(if (state.isCliMode) R.string.mode_toggle_material else R.string.mode_toggle_terminal),
+                                    text = stringResource(
+                                        if (isSlop) R.string.mode_toggle_material
+                                            else (if (state.isCliMode) R.string.mode_toggle_material else R.string.mode_toggle_terminal)
+                                    ),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
