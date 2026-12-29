@@ -21,3 +21,4 @@ ci-release.keystore
 *.b64
 *.apk
 lint-report/
+tmp
