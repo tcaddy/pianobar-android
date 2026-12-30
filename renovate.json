@@ -99,13 +99,5 @@
       ],
       "datasourceTemplate": "docker"
     }
-  ],
-  "regexManagers": [
-    {
-      "fileMatch": ["renovate.json"],
-      "matchStrings": ["EC_VERSION=\"(v[0-9]+\\.[0-9]+\\.[0-9]+)\""],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "editorconfig-checker/editorconfig-checker"
-    }
   ]
 }
