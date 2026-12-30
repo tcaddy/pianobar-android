@@ -1,0 +1,18 @@
+name: EditorConfig
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  editorconfig:
+    name: Check EditorConfig rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run editorconfig-checker
+        run: |
+          wget -qO- https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-linux-amd64.tar.gz | tar xz
+          ./editorconfig-checker --format gcc || exit 1

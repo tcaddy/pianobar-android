@@ -65,3 +65,11 @@ This document outlines key architectural guidelines, critical operational constr
 - **Single Player Manager**: `PianobarPlayerManager` operates as a singleton orchestrating playback state, station queues, sleep timers, and CLI command execution.
 - **Service Decoupling**: `PianobarPlaybackService` runs in the foreground to keep audio alive when the app is backgrounded, receiving commands via explicit intents and reporting state via StateFlow.
 - **Persistent Preferences**: Always persist essential user preferences (such as `lastStationId` and audio bitrate) to `PianobarPreferences` backed by hardware-backed Android KeyStore encryption (`KeystoreSecretStore`).
+
+---
+
+## EditorConfig CI
+
+- `.editorconfig`: trailing newline required (`insert_final_newline = true`), trailing whitespace trimmed; CI fails PRs that violate it.
+- CI workflow: `.github/workflows/editorconfig.yml` checks all files on PRs and pushes to main.
+- Pre-commit hook: `bin/pre-commit.sh` runs editorconfig-checker on commit.

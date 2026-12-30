@@ -1,8 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
-  ],
+  "extends": ["config:recommended"],
   "packageRules": [
     {
       "description": "Group AGP (with built-in Kotlin), Kotlin/Compose compiler plugins, KSP, and Gradle wrapper together",
@@ -100,6 +98,14 @@
         "(?<depName>exodusprivacy/exodus-standalone):(?<currentValue>v[0-9.]+)"
       ],
       "datasourceTemplate": "docker"
+    }
+  ],
+  "regexManagers": [
+    {
+      "fileMatch": ["renovate.json"],
+      "matchStrings": ["EC_VERSION=\"(v[0-9]+\\.[0-9]+\\.[0-9]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "editorconfig-checker/editorconfig-checker"
     }
   ]
 }

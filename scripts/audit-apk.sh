@@ -102,8 +102,8 @@ get_permissions() {
     echo "ERROR: No apkanalyzer/aapt2/aapt found; cannot inspect APK." >&2
     exit 2
   fi | # Drop tool syntax around the name (aapt2 uses name='X', newer
-     # apkanalyzer appends ' maxSdkVersion='N, and plain dumps are bare names).
-     sed -E "s/^[^']*name='([^']+)'.*/\1/; s/'[[:space:]].*$//; s/'$//" |
+    # apkanalyzer appends ' maxSdkVersion='N, and plain dumps are bare names).
+    sed -E "s/^[^']*name='([^']+)'.*/\1/; s/'[[:space:]].*$//; s/'$//" |
     sed '/^$/d' | sort -u
 }
 
