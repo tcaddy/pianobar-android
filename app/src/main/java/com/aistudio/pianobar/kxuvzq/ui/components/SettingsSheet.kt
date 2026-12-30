@@ -613,7 +613,7 @@ fun SettingsSheet(
                         timerPresets.forEach { minutes ->
                             val isSelected = state.isSleepTimerActive &&
                                     (state.sleepTimerRemainingSeconds <= minutes * 60L &&
-                                     state.sleepTimerRemainingSeconds > (minutes - 15) * 60L)
+                                    state.sleepTimerRemainingSeconds > (minutes - 15) * 60L)
                             Button(
                                 onClick = { playerManager.startSleepTimer(minutes) },
                                 modifier = Modifier

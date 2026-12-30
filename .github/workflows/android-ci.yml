@@ -273,5 +273,5 @@ jobs:
           cp "$APK" "Pianobar-${GITHUB_REF_NAME}.apk"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --generate-notes \
-                 --title "Pianobar ${GITHUB_REF_NAME}"
+                  --title "Pianobar ${GITHUB_REF_NAME}"
           gh release upload "$GITHUB_REF_NAME" "Pianobar-${GITHUB_REF_NAME}.apk" --clobber
