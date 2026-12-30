@@ -42,9 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -427,7 +431,8 @@ internal fun NowPlayingTransportRow(
     onLoveTrack: () -> Unit,
     onBanTrack: () -> Unit,
     onTiredTrack: () -> Unit,
-    playPauseFocusRequester: FocusRequester? = null
+    playPauseFocusRequester: FocusRequester? = null,
+    onRemoteKeyEvent: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null,
 ) {
     val track = state.currentTrack
     val glowColorPrimary = PianoCyan
@@ -470,6 +475,7 @@ internal fun NowPlayingTransportRow(
             )
         }
 
+        // TODO: Fix focus requester for compose 2026.12.00 - Modifier.focusRequester() semantics changed
         FilledIconButton(
             onClick = onTogglePlayPause,
             modifier = Modifier
@@ -481,6 +487,19 @@ internal fun NowPlayingTransportRow(
                         Modifier
                     }
                 )
+                .onGloballyPositioned { coordinates ->
+                    if (playPauseFocusRequester != null) {
+                        try {
+                            playPauseFocusRequester.requestFocus()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                .focusable()
+                .focusTarget()
+                .onPreviewKeyEvent { keyEvent ->
+                    onRemoteKeyEvent?.invoke(keyEvent) ?: false
+                }
                 .tvFocusHighlight(shape = CircleShape, borderWidth = 3.dp, scaleOnFocus = 1.08f)
                 .then(
                     if (isSlop) {

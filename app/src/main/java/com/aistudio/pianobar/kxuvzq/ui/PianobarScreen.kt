@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -51,9 +52,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -77,6 +79,8 @@ import com.aistudio.pianobar.kxuvzq.ui.components.LoginDialog
 import com.aistudio.pianobar.kxuvzq.ui.components.NowPlayingCard
 import com.aistudio.pianobar.kxuvzq.ui.components.SettingsSheet
 import com.aistudio.pianobar.kxuvzq.ui.components.StationSelectionSheet
+import com.aistudio.pianobar.kxuvzq.ui.LocalIsTv
+import com.aistudio.pianobar.kxuvzq.ui.handleRemoteKeyEvent
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopBackdrop
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopGradients
 import com.aistudio.pianobar.kxuvzq.ui.theme.AiSlopStatusBanner
@@ -127,15 +131,10 @@ fun PianobarScreen(
     val anyOverlayOpen = showStationSheet || showHistorySheet || showSettingsSheet || showExplainDialog
     LaunchedEffect(isTv, state.isUserLoggedIn, state.isCliMode, anyOverlayOpen) {
         if (isTv && state.isUserLoggedIn && !state.isCliMode && !anyOverlayOpen) {
-            repeat(3) { attempt ->
-                try {
-                    playPauseFocusRequester.requestFocus()
-                    return@repeat
-                } catch (_: IllegalStateException) {
-                    if (attempt < 2) {
-                        kotlinx.coroutines.delay(16)
-                    }
-                }
+            kotlinx.coroutines.delay(100)
+            try {
+                playPauseFocusRequester.requestFocus()
+            } catch (_: Exception) {
             }
         }
     }
@@ -185,7 +184,7 @@ fun PianobarScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = horizontalPadding, vertical = if (isTv) 8.dp else 10.dp),
+                                                            .padding(horizontal = horizontalPadding, vertical = if (isTv) 8.dp else 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -302,9 +301,9 @@ fun PianobarScreen(
 
                             Spacer(modifier = Modifier.width(4.dp))
 
-                            if (!isTv) {
-                                CastButton(modifier = Modifier.size(48.dp))
-                            }
+                                                            if (!isTv) {
+                                    CastButton(modifier = Modifier.size(48.dp))
+                                }
 
                             IconButton(
                                 onClick = { showHistorySheet = true },
@@ -471,6 +470,26 @@ fun PianobarScreen(
                                 onOpenStationSelect = {
                                     showStationSheet = true
                                 },
+                                playPauseFocusRequester = playPauseFocusRequester,
+                                onRemoteKeyEvent = { keyEvent ->
+                                    handleRemoteKeyEvent(
+                                        keyEvent = keyEvent,
+                                        isPlaying = state.isPlaying,
+                                        currentPositionMs = positionMs,
+                                        durationMs = state.durationMs,
+                                        onTogglePlayPause = {
+                                            ensureServiceStarted()
+                                            playerManager.togglePlayPause()
+                                        },
+                                        onSkipNext = {
+                                            ensureServiceStarted()
+                                            playerManager.skipNext()
+                                        },
+                                        onSeek = { targetMs ->
+                                            playerManager.seekTo(targetMs)
+                                        }
+                                    )
+                                },
                                 onTiredTrack = {
                                     val snoozedTitle = state.currentTrack?.title
                                     playerManager.tiredOfTrack()
@@ -482,7 +501,6 @@ fun PianobarScreen(
                                         ).show()
                                     }
                                 },
-                                playPauseFocusRequester = playPauseFocusRequester
                             )
 
                             Spacer(modifier = Modifier.height(16.dp))
