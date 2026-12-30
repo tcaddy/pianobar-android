@@ -78,6 +78,7 @@ class TvRemoteSupportTest {
                 currentStation = sampleStation(),
                 currentTrack = sampleTrack(),
                 isPlaying = true,
+
                 durationMs = 180_000L,
                 isUserLoggedIn = true,
                 userEmail = "listener@example.com",

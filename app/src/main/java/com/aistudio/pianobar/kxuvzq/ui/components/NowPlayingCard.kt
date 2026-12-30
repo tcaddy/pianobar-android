@@ -41,6 +41,7 @@ fun NowPlayingCard(
     modifier: Modifier = Modifier,
     onTiredTrack: () -> Unit = {},
     playPauseFocusRequester: FocusRequester? = null,
+    onRemoteKeyEvent: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null,
 ) {
     val track = state.currentTrack
     val isLoved = track != null && state.lovedTrackIds.contains(track.id)
@@ -120,7 +121,8 @@ fun NowPlayingCard(
                             onLoveTrack = onLoveTrack,
                             onBanTrack = onBanTrack,
                             onTiredTrack = onTiredTrack,
-                            playPauseFocusRequester = playPauseFocusRequester
+                            playPauseFocusRequester = playPauseFocusRequester,
+                            onRemoteKeyEvent = onRemoteKeyEvent
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -198,7 +200,8 @@ fun NowPlayingCard(
                         onLoveTrack = onLoveTrack,
                         onBanTrack = onBanTrack,
                         onTiredTrack = onTiredTrack,
-                        playPauseFocusRequester = playPauseFocusRequester
+                        playPauseFocusRequester = playPauseFocusRequester,
+                        onRemoteKeyEvent = onRemoteKeyEvent
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
