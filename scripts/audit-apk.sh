@@ -24,7 +24,9 @@ find_tool() {
   local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   if [[ -n "$sdk" ]]; then
     local found
-    found=$(find "$sdk" -type f -name "$name" 2>/dev/null | sort | tail -n 1 || true)
+    # Only check the known tool folders; a full find of the SDK takes minutes.
+    found=$(ls -1 "$sdk"/cmdline-tools/*/bin/"$name" "$sdk"/build-tools/*/"$name" \
+      "$sdk"/build-tools/*/bin/"$name" 2>/dev/null | sort | tail -n 1 || true)
     if [[ -n "$found" ]]; then
       echo "$found"
       return 0

@@ -13,11 +13,24 @@ runs:
     - name: Set up Android SDK
       uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       with:
+        # Matches the cmdline-tools 20.0 already in the runner image, so the
+        # action does not download it again.
+        cmdline-tools-version: 14742923
         # compileSdk is 37 (see app/build.gradle.kts), with build-tools 37.0.0.
         packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+    # setup-gradle does not save the configuration cache without an encryption
+    # key, so cache it here per job. A stale entry is ignored by Gradle.
+    - name: Cache Gradle configuration cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .gradle/configuration-cache
+        key: config-cache-${{ github.job }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
+        restore-keys: |
+          config-cache-${{ github.job }}-
 
     # app/build.gradle.kts points the debug signing config at
     # <rootDir>/debug.keystore, which is intentionally not checked in.
