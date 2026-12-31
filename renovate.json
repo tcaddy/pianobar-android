@@ -98,12 +98,17 @@
         "(?<depName>exodusprivacy/exodus-standalone):(?<currentValue>v[0-9.]+)"
       ],
       "datasourceTemplate": "docker"
-    }
-  ],
-  "regexManagers": [
+    },
     {
-      "fileMatch": ["renovate.json"],
-      "matchStrings": ["EC_VERSION=\"(v[0-9]+\\.[0-9]+\\.[0-9]+)\""],
+      "description": "Track the editorconfig-checker version shared by bin/pre-commit.sh and the EditorConfig workflow",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^bin\\/pre-commit\\.sh$/",
+        "/^\\.github\\/workflows\\/editorconfig\\.yml$/"
+      ],
+      "matchStrings": [
+        "EC_VERSION=\"(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "editorconfig-checker/editorconfig-checker"
     }
