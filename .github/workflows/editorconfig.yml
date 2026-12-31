@@ -14,5 +14,6 @@ jobs:
 
       - name: Run editorconfig-checker
         run: |
-          wget -qO- https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-linux-amd64.tar.gz | tar xz
+          EC_VERSION="v4.1.0"
+          wget -qO- "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/$EC_VERSION/editorconfig-checker-linux-amd64.tar.gz" | tar xz
           ./editorconfig-checker --format gcc || exit 1
